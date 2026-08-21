@@ -21,6 +21,7 @@ and its acceptance criteria first.
 9. [08-operations-and-security.md](08-operations-and-security.md) — configuration, PM2, backup, security
 10. [09-implementation-plan.md](09-implementation-plan.md) — build sequence and completion gate
 11. [10-baileys-openai-integration.md](10-baileys-openai-integration.md) — owner-only Baileys transport, activation, delivery, and stock-domain AI conversation
+12. [11-next-session-checklist.md](11-next-session-checklist.md) — ordered operator checklist and acceptance evidence for the next session
 
 ## Decision summary
 
