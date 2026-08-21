@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+*.log
+logs/
+data/*.sqlite
+data/*.sqlite-*
+data/*.db
+data/*.db-*
+data/whatsapp-auth/
+.pm2/
+tmp/

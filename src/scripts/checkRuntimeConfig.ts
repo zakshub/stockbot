@@ -1,0 +1,28 @@
+import { config as loadDotEnv } from 'dotenv';
+import { loadConfig } from '../config/config.js';
+
+loadDotEnv({ quiet: true });
+
+function lastFour(value: string): string {
+  return value.slice(-4);
+}
+
+function main(): void {
+  const config = loadConfig();
+  console.log('Runtime configuration is valid.');
+  console.log(`Database: ${config.databasePath}`);
+  console.log(`WhatsApp auth directory: ${config.whatsappAuthDirectory}`);
+  console.log(`Expected bot number ending: ${lastFour(config.whatsappExpectedBotNumber)}`);
+  console.log(
+    `Allowed owner endings: ${config.whatsappAllowedNumbers.map(lastFour).join(', ')}`,
+  );
+  console.log(`OpenAI model: ${config.openAiModel}`);
+  console.log(`OpenAI API key configured: ${config.openAiApiKey === undefined ? 'NO' : 'YES'}`);
+}
+
+try {
+  main();
+} catch (error: unknown) {
+  console.error('Runtime configuration is invalid', error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

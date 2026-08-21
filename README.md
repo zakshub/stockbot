@@ -1,0 +1,297 @@
+# psx-signalbot
+
+`psx-signalbot` is a strict TypeScript/Node.js single-owner PSX portfolio assistant named
+**Furqan**. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
+portfolio/buy/sell tables, records transparent heuristic direction estimates, and
+reviews them against manually recorded closes. After the owner sends `active stock`,
+free-form stock conversation uses the OpenAI Responses API with bounded local context.
+
+It does not include a mobile app, a broker connection, order placement, or automated
+trade execution. Its score-derived probability is not a calibrated forecast. Market
+outcomes remain uncertain.
+
+The complete implementation contracts are in [docs/README.md](docs/README.md).
+
+## Prerequisites
+
+- Node.js 20 or newer
+- npm
+- A supported C/C++ build toolchain only if npm cannot obtain a prebuilt
+  `better-sqlite3` binary for your Node.js/platform combination
+- PM2 only for the optional production process workflow
+- A dedicated WhatsApp account, configured only in the local `.env`, able to scan a Linked Devices QR
+- The sole owner WhatsApp number, configured only in the local `.env`
+- An OpenAI API key with billing/usage limits configured for free-form conversation
+
+## Install and configure
+
+```powershell
+git clone <your-repository-url> psx-signalbot
+Set-Location psx-signalbot
+npm ci
+Copy-Item .env.example .env
+```
+
+Edit the new `.env` and set `FURQAN_OPENAI_API_KEY`. The `.env` file and WhatsApp auth directory
+are Git-ignored and must remain private.
+
+Defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODE_ENV` | `development` | runtime mode |
+| `DB_PATH` | `./data/psx-signalbot.sqlite` | SQLite path |
+| `APP_TIME_ZONE` | `Asia/Karachi` | trading-date zone |
+| `HOST` | `127.0.0.1` | HTTP bridge bind address |
+| `PORT` | `3000` | HTTP bridge port (1–65,535) |
+| `MAX_BODY_BYTES` | `16384` | maximum request body (1–1,048,576) |
+| `WHATSAPP_BOT_NUMBER` | required, no public default | dedicated account identity check |
+| `WHATSAPP_ALLOWED_NUMBERS` | required, no public default | sole initial owner; comma separated only when explicitly expanded |
+| `WHATSAPP_AUTH_DIR` | `./data/whatsapp-auth` | persistent secret linked-device state |
+| `WHATSAPP_RECONNECT_MAX_MS` | `60000` | reconnect delay ceiling |
+| `FURQAN_OPENAI_API_KEY` | none | dedicated project secret for natural stock conversation |
+| `OPENAI_MODEL` | `gpt-5.4-mini` | configurable Responses API model |
+| `OPENAI_TIMEOUT_MS` | `30000` | model request timeout |
+| `OPENAI_MAX_OUTPUT_TOKENS` | `800` | model response ceiling |
+| `ASSISTANT_HISTORY_LIMIT` | `20` | bounded local conversation turns |
+
+Validate the effective configuration without printing secrets:
+
+```powershell
+npm run config:check
+```
+
+Use an absolute persistent path in production. The application creates its parent
+directory when possible.
+
+## Initialize the database
+
+```powershell
+npm run db:init
+```
+
+Initialization applies versioned migrations, enables SQLite integrity pragmas, creates
+the seven requested domain tables plus transport/conversation infrastructure tables,
+inserts a zero-valued cash state if absent, and
+inserts these holdings only when their symbols do not already exist:
+
+| Symbol | Quantity | Average price (PKR) |
+|---|---:|---:|
+| EFERT | 190 | 189.51 |
+| ENGROH | 70 | 270.95 |
+| KEL | 329 | 7.88 |
+| LUCK | 40 | 469.25 |
+| MARI | 15 | 689.60 |
+| OGDC | 68 | 329.63 |
+| PAEL | 1 | 45.38 |
+
+Startup repeats migration/seed safely. Existing edited holdings are not reset, and a
+holding removed through `update <symbol> qty 0 avg 0` is not re-created on restart.
+
+## Develop, test, and build
+
+```powershell
+npm run typecheck
+npm test
+npm run build
+npm run smoke
+```
+
+Or run the main quality gate:
+
+```powershell
+npm run check
+```
+
+Development server:
+
+```powershell
+npm run dev
+```
+
+Compiled server:
+
+```powershell
+npm run build
+npm start
+```
+
+Local interactive command console:
+
+```powershell
+npm run cli
+```
+
+## Pair the dedicated WhatsApp account
+
+Close any already-running `npm run dev` or PM2 process, then run:
+
+```powershell
+npm run db:init
+npm run config:check
+npm run whatsapp:pair
+```
+
+On the phone logged into the dedicated bot account:
+
+1. Open WhatsApp.
+2. Open **Linked devices**.
+3. Choose **Link a device**.
+4. Scan the terminal QR.
+5. Wait for `Furqan WhatsApp connection opened for the configured bot account.`
+
+Keep that terminal running for local use, or stop it with `Ctrl+C` and start PM2. A valid
+saved session normally reconnects without another QR. If the wrong WhatsApp account is
+scanned, the process refuses to handle messages.
+
+From the owner number configured in `.env`, send:
+
+```text
+active stock
+portfolio
+```
+
+Every other number, groups, statuses, broadcasts, media, and messages sent by the bot
+account itself receive no reply.
+
+## HTTP health adapter
+
+The service binds to loopback by default and exposes:
+
+- `GET /health`
+- production does not expose `POST /messages`
+
+PowerShell example:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/health
+
+```
+
+Baileys uses an outbound WhatsApp Web WebSocket connection, not this HTTP route. Bind the
+health endpoint to loopback unless a protected monitoring proxy requires otherwise.
+
+## Commands
+
+```text
+active stock
+deactive stock
+help
+portfolio
+cash <amount>
+buying power <amount>
+update <symbol> qty <number> avg <number>
+price <symbol> <price> low <low> high <high> volume <volume>
+price <symbol> <price> low <low> high <high> volume <volume> bid <bidVolume> ask <askVolume>
+predict <symbol>
+predict all
+buy table
+sell table
+close <symbol> <price>
+review today
+```
+
+Important semantics:
+
+- `active stock` is an owner-only persistent gate. `deactive stock` turns it off and
+  clears free-form conversation history.
+- `cash` and `buying power` are independent user-reported state.
+- `update` sets an absolute holding state and journals a manual adjustment. Quantity
+  zero with average zero removes the holding.
+- `price` records an intraday observation. Bid/ask volumes are optional but must be
+  supplied together.
+- `close` records an EOD price for review; it does not sell or remove a holding.
+- `predict`, `predict all`, and the buy/sell tables require current-session intraday
+  observations; older observations are not presented as today's signal.
+- Buy-table amounts share one aggregate buying-power cap; they are not separate orders.
+- BUY/SELL/HOLD/WATCH are rules-engine labels only. No command places a trade.
+- MVP price/average inputs are limited to PKR 0.01–1 trillion; cash, buying power,
+  quantities, and volumes are limited to 0–1 trillion to keep arithmetic bounded.
+
+## Prediction and review
+
+The `heuristic-v1` engine scores five factors:
+
+1. market trend;
+2. intraday position within low/high;
+3. price relative to the user's average;
+4. bid/ask volume pressure when available;
+5. unusual volume with adequate prior observations.
+
+Unavailable factors contribute zero and appear in the reasoning. The total maps to
+`UP`, `DOWN`, or `SIDEWAYS`; the displayed score-derived probability is capped at 72%.
+A single raw volume has no directional meaning, and no market snapshot is invented.
+
+`review today` uses the configured Pakistan trading date, selects the latest prediction
+per symbol, compares each prediction's captured reference price with the recorded close,
+and treats moves within 0.50% as sideways. Missing closes are pending, not incorrect.
+
+## Architecture
+
+```text
+HTTP/console/WhatsApp adapter -> command handler -> services/engines
+                                             -> repository interfaces
+                                             -> SQLite implementations
+                               <- pure response formatters
+```
+
+- `src/domain` contains types, repository ports, and pure engines.
+- `src/app` parses commands and coordinates transport-neutral application use cases.
+- `src/presentation` formats plain text.
+- `src/database` contains SQLite-only code.
+- `src/adapters/whatsapp` contains transport-only code.
+- `src/index.ts` is the composition root.
+
+## PM2 deployment
+
+Install PM2 using your deployment policy, then:
+
+```powershell
+npm ci
+npm run check
+npm run db:init
+pm2 start ecosystem.config.cjs
+pm2 status
+pm2 logs psx-signalbot
+pm2 save
+```
+
+After a tested update:
+
+```powershell
+npm ci
+npm run check
+pm2 reload ecosystem.config.cjs --update-env
+```
+
+The ecosystem file uses one forked process to protect SQLite and the single Baileys auth
+session. PM2 runs `dist/index.js`, so build before start/reload. `FURQAN_OPENAI_API_KEY` comes
+from the protected `.env`, not the ecosystem file.
+
+## Backup and restore
+
+The safest simple backup is taken while the application is stopped:
+
+1. `pm2 stop psx-signalbot`.
+2. Copy the SQLite file and `data/whatsapp-auth` to protected storage.
+3. Start the app and verify `/health`.
+4. Periodically test a copied database at a different `DB_PATH`.
+
+If backing up online, use a SQLite-aware online backup method. Copying only the main
+file during active WAL writes can produce an inconsistent backup.
+
+## Known MVP limitations
+
+- Single shared portfolio; only the number in `WHATSAPP_ALLOWED_NUMBERS` is initially authorized.
+- Manual market/close inputs and no live PSX market feed.
+- No command populates `market_snapshots`; a future data provider can use its repository.
+- No brokerage fees, tax, slippage, liquidity, dividend, or corporate-action model.
+- Baileys is unofficial and may break, log out, or face account restrictions when
+  WhatsApp Web changes. No usage pattern is represented as ban-proof.
+- Free-form responses depend on the configured OpenAI API key, account quota, model
+  availability, and network; deterministic commands remain local.
+- No mobile app and no broker/order integration.
+
+Review the methodology and safety details in
+[docs/05-engine-methodology.md](docs/05-engine-methodology.md) and
+[docs/08-operations-and-security.md](docs/08-operations-and-security.md) before use.

@@ -1,0 +1,41 @@
+{
+  "name": "psx-signalbot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Owner-only Baileys WhatsApp PSX portfolio assistant named Furqan",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "tsx watch src/index.ts",
+    "whatsapp:pair": "tsx src/index.ts",
+    "config:check": "tsx src/scripts/checkRuntimeConfig.ts",
+    "start": "node dist/index.js",
+    "cli": "tsx src/cli.ts",
+    "db:init": "tsx src/scripts/initDatabase.ts",
+    "smoke": "tsx src/scripts/smoke.ts",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "6.7.24",
+    "better-sqlite3": "^12.4.1",
+    "dotenv": "17.4.2",
+    "openai": "7.5.0",
+    "pino": "10.3.1",
+    "qrcode-terminal": "0.12.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.10.1",
+    "@types/qrcode-terminal": "0.12.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}

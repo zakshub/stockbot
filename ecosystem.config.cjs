@@ -1,0 +1,31 @@
+module.exports = {
+  apps: [
+    {
+      name: 'psx-signalbot',
+      script: 'dist/index.js',
+      cwd: __dirname,
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      restart_delay: 2000,
+      max_memory_restart: '256M',
+      kill_timeout: 5000,
+      listen_timeout: 10000,
+      merge_logs: true,
+      env: {
+        NODE_ENV: 'production',
+        DB_PATH: './data/psx-signalbot.sqlite',
+        APP_TIME_ZONE: 'Asia/Karachi',
+        HOST: '127.0.0.1',
+        PORT: '3000',
+        MAX_BODY_BYTES: '16384',
+        WHATSAPP_AUTH_DIR: './data/whatsapp-auth',
+        WHATSAPP_RECONNECT_MAX_MS: '60000',
+        OPENAI_MODEL: 'gpt-5.4-mini',
+        OPENAI_TIMEOUT_MS: '30000',
+        OPENAI_MAX_OUTPUT_TOKENS: '800',
+        ASSISTANT_HISTORY_LIMIT: '20',
+      },
+    },
+  ],
+};

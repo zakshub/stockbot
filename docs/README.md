@@ -1,0 +1,37 @@
+# psx-signalbot documentation
+
+Status: implementation baseline  
+Version: 1.0  
+Last updated: 2026-08-22
+
+This directory is the source of truth for the MVP. Implementation must not silently
+change a contract recorded here. If a contract changes, update the relevant document
+and its acceptance criteria first.
+
+## Reading order
+
+1. [00-ground-zero.md](00-ground-zero.md) — problem, users, scope, non-goals, assumptions
+2. [01-requirements-and-acceptance.md](01-requirements-and-acceptance.md) — traceable requirements
+3. [02-architecture.md](02-architecture.md) — modules, dependency direction, runtime flows
+4. [03-data-model.md](03-data-model.md) — SQLite schema and repository contracts
+5. [04-command-contract.md](04-command-contract.md) — command grammar and validation
+6. [05-engine-methodology.md](05-engine-methodology.md) — deterministic engine rules
+7. [06-response-contracts.md](06-response-contracts.md) — WhatsApp-facing output rules
+8. [07-test-plan.md](07-test-plan.md) — verification and acceptance test matrix
+9. [08-operations-and-security.md](08-operations-and-security.md) — configuration, PM2, backup, security
+10. [09-implementation-plan.md](09-implementation-plan.md) — build sequence and completion gate
+11. [10-baileys-openai-integration.md](10-baileys-openai-integration.md) — owner-only Baileys transport, activation, delivery, and stock-domain AI conversation
+
+## Decision summary
+
+- The workspace root is the project root; the npm package/application name is
+  `psx-signalbot`.
+- SQLite is the only persistence implementation in the MVP. Business modules depend
+  on repository interfaces, not SQLite.
+- The bot never places, queues, or simulates a broker order.
+- Predictions are transparent heuristic estimates. They are not calibrated forecasts
+  and use no certainty language.
+- The production WhatsApp adapter is Baileys, linked to the dedicated bot number and
+  restricted to the configured owner. HTTP remains health/local-test infrastructure.
+- Timestamps are stored as UTC ISO-8601 strings; trading/session dates are derived in
+  the configured `APP_TIME_ZONE` (default `Asia/Karachi`).

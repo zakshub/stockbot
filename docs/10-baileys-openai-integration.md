@@ -1,0 +1,157 @@
+# Baileys and OpenAI integration
+
+Status: approved implementation contract  
+Last updated: 2026-08-22
+
+## Identity and access
+
+- The WhatsApp account linked to Baileys is the dedicated bot number configured through
+  `WHATSAPP_BOT_NUMBER` in the ignored local `.env`.
+- The sole authorized owner is configured through `WHATSAPP_ALLOWED_NUMBERS` in the
+  ignored local `.env`.
+- Direct messages from every other number, groups, broadcasts, status messages,
+  newsletters, and messages sent by the linked account itself receive no response.
+- Additional owners are never inferred from contacts or group membership. They must be
+  added explicitly to `WHATSAPP_ALLOWED_NUMBERS` by the operator.
+- The application verifies the connected WhatsApp identity after pairing. A session
+  linked to a different bot number is not allowed to process messages.
+
+## Product identity
+
+The assistant's display name is **Furqan**. It communicates naturally in the owner's
+language (Roman Urdu, Urdu, or English) and may handle brief greetings and conversational
+continuity. Its substantive expertise is restricted to PSX, stocks, the stored portfolio,
+risk, and the deterministic project features.
+
+Furqan does not proactively add repetitive technology disclosures to every response.
+It must not claim to be a human, invent a personal life, or deny that AI/software is
+involved if asked directly. It must never claim guaranteed profit, guaranteed prediction,
+live data that was not supplied, or completed trade execution.
+
+## Activation contract
+
+- Stock conversation mode starts inactive on a fresh database.
+- Only the authorized owner may send `active stock` to activate it.
+- Activation is case-insensitive, whitespace-normalized, and persisted across restarts.
+- `deactive stock` or `deactivate stock` turns the mode off and clears stored AI
+  conversation history.
+- While inactive, other owner messages receive one short activation instruction.
+- While active, deterministic commands keep using the existing parser and engines.
+  Free-form stock conversation is routed to the OpenAI Responses API.
+- Text that starts like a documented deterministic command but is malformed is returned
+  to the deterministic parser for precise syntax guidance; it is not sent to the model.
+
+## Runtime flow
+
+```text
+owner WhatsApp
+  -> WhatsApp network
+  -> Baileys WebSocket linked to the dedicated bot account
+  -> new direct-text event filter
+  -> normalized owner allowlist
+  -> durable message receipt claim
+  -> activation/domain router
+       -> deterministic command handler -> engines/repositories/formatters
+       -> free-form stock chat -> OpenAI Responses API
+  -> persist response before network send
+  -> Baileys sendMessage to the same owner JID
+  -> mark receipt SENT
+```
+
+Baileys is the production message transport. The HTTP server is health-only in the
+production composition root; its generic `/messages` bridge remains available only for
+explicit local tests. The console adapter remains a deterministic command diagnostic.
+
+## WhatsApp session lifecycle
+
+- The first run displays a QR code in the terminal. The dedicated bot phone scans it
+  through WhatsApp Linked Devices.
+- Auth credentials and Signal keys are stored under `WHATSAPP_AUTH_DIR`, outside source
+  control. Every credentials update must be persisted.
+- Auth files grant effective access to the linked WhatsApp account. They must be excluded
+  from Git, protected by filesystem permissions, backed up as secrets, and never logged.
+- Temporary disconnects reconnect with bounded exponential delay.
+- A logged-out session does not hot-loop. It stops reconnecting and requires deliberate
+  operator pairing.
+- PM2 runs exactly one forked instance. Multiple sockets for the same auth state are not
+  supported.
+
+## Inbound filtering and extraction
+
+The MVP accepts only a non-empty direct text message from an allowed JID. It ignores:
+
+- `fromMe` messages;
+- `status@broadcast`, broadcast lists, groups, and newsletters;
+- history/appends that are not new notification events;
+- media, calls, reactions, protocol messages, and empty payloads;
+- messages without a stable WhatsApp message id.
+
+Ephemeral/view-once wrappers may be unwrapped only when they contain an ordinary text
+message. Media captions are not treated as commands in this release.
+
+## Durable delivery semantics
+
+`processed_messages` is an infrastructure table keyed by the stable pair of sender JID
+and WhatsApp message id. Processing follows this order:
+
+1. Atomically claim the message id.
+2. Ignore an already `SENT` or `IGNORED` message.
+3. Execute a newly claimed command once.
+4. Persist the generated response as `RESPONSE_READY` before sending it.
+5. Send the stored response to the owner.
+6. Mark it `SENT` only after Baileys confirms the send call.
+
+If sending fails after step 4, reconnect/startup resends the stored response without
+executing the command again. A process crash after claim but before response persistence
+leaves a visible `RECEIVED` receipt and does not silently re-execute a potentially mutating
+command. That rare case requires operator inspection rather than risking duplicate state.
+
+## OpenAI conversation contract
+
+- The official `openai` Node.js SDK and Responses API are used.
+- `FURQAN_OPENAI_API_KEY` is read only from the environment and is never stored in SQLite,
+  source, logs, PM2 config, or WhatsApp messages.
+- `OPENAI_MODEL` is configurable and defaults to `gpt-5.4-mini`.
+- API response storage is disabled (`store: false`). Recent conversation turns are kept
+  locally in SQLite and a bounded window is sent on each request.
+- Each request includes current stored holdings, cash/buying power, latest locally stored
+  prices, and the latest locally stored predictions as context. Missing/live data is
+  explicitly labeled unavailable.
+- The model cannot write repositories or execute tools. All state-changing portfolio
+  actions still require exact deterministic commands.
+- Output length, history length, request timeout, and concurrent owner requests are
+  bounded. API errors produce a short safe owner-facing failure without leaking keys or
+  provider details.
+
+## Internal tables
+
+The seven requested financial tables remain unchanged. The following infrastructure
+tables support transport and conversation reliability and are not trading records:
+
+- `assistant_state`: singleton activation state and configured owner identity.
+- `assistant_messages`: bounded local owner/assistant conversation history.
+- `processed_messages`: inbound idempotency, persisted response, and delivery status.
+
+## Security and platform limitation
+
+Baileys automates a WhatsApp Web linked-device connection and is not an official Meta
+Business API integration. Protocol changes, logout, or account restrictions can disrupt
+service. The application must use a dedicated account, avoid bulk/unsolicited messaging,
+and make no claim that any usage pattern is ban-proof.
+
+## Acceptance criteria
+
+1. First start emits a QR and successful scan connects only the configured bot account.
+2. `active stock` from the owner persists activation; the same text from anyone else gets
+   no response and changes no state.
+3. `portfolio` from the owner returns exactly one deterministic response.
+4. A free-form PSX question from the active owner uses the configured OpenAI model and
+   natural language while preserving uncertainty and data-source boundaries.
+5. A duplicate WhatsApp event never repeats a holding/cash/price/prediction mutation.
+6. Restart restores SQLite, activation, WhatsApp auth, and pending-response delivery
+   without requiring a new QR when credentials remain valid.
+7. Groups/status/media/from-self events never reach the application handler.
+8. A logged-out session stops and asks for deliberate re-pairing.
+9. Tests use fake sockets and a fake language model; CI requires neither WhatsApp nor an
+   dedicated OpenAI API key.
+10. No code path places, queues, or simulates a broker order.

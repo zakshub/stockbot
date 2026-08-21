@@ -1,0 +1,151 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  BaileysWhatsAppAdapter,
+  extractInboundMessage,
+  type EventPort,
+  type SocketPort,
+} from '../../src/adapters/whatsapp/baileysWhatsAppAdapter';
+import type { TextMessageHandler } from '../../src/app/ports/textMessageHandler';
+import { createDatabaseContext, type DatabaseContext } from '../../src/database';
+
+class FakeEvents implements EventPort {
+  private readonly listeners = new Map<string, ((value: unknown) => void)[]>();
+
+  public on(event: string, listener: (value: unknown) => void): void {
+    const current = this.listeners.get(event) ?? [];
+    current.push(listener);
+    this.listeners.set(event, current);
+  }
+
+  public emit(event: string, value: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) {
+      listener(value);
+    }
+  }
+}
+
+class FakeSocket implements SocketPort {
+  public readonly ev = new FakeEvents();
+  public readonly sent: { jid: string; text: string }[] = [];
+  public ended = false;
+
+  public constructor(public readonly user: { readonly id: string }) {}
+
+  public async sendMessage(jid: string, content: { readonly text: string }): Promise<unknown> {
+    this.sent.push({ jid, text: content.text });
+    return {};
+  }
+
+  public end(): void {
+    this.ended = true;
+  }
+}
+
+async function settle(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 10));
+}
+
+function inbound(remoteJid: string, id: string, text: string): object {
+  return {
+    key: { remoteJid, id, fromMe: false },
+    message: { conversation: text },
+  };
+}
+
+describe('BaileysWhatsAppAdapter', () => {
+  let database: DatabaseContext | undefined;
+  let adapter: BaileysWhatsAppAdapter | undefined;
+
+  afterEach(async () => {
+    await adapter?.stop();
+    database?.close();
+    adapter = undefined;
+    database = undefined;
+  });
+
+  it('extracts only direct ordinary text', () => {
+    expect(extractInboundMessage(inbound('923007654321@s.whatsapp.net', 'a', ' portfolio '))).toEqual({
+      senderJid: '923007654321@s.whatsapp.net',
+      messageId: 'a',
+      text: 'portfolio',
+    });
+    expect(extractInboundMessage(inbound('123-456@g.us', 'b', 'portfolio'))).toBeUndefined();
+    expect(
+      extractInboundMessage({
+        key: { remoteJid: '923007654321@s.whatsapp.net', id: 'c', fromMe: true },
+        message: { conversation: 'portfolio' },
+      }),
+    ).toBeUndefined();
+    expect(
+      extractInboundMessage({
+        key: { remoteJid: '923007654321@s.whatsapp.net', id: 'd', fromMe: false },
+        message: { imageMessage: { caption: 'portfolio' } },
+      }),
+    ).toBeUndefined();
+  });
+
+  it('replies only to the owner and executes a duplicate event once', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
+    const seen: string[] = [];
+    const handler: TextMessageHandler = {
+      async handle(message) {
+        seen.push(message.text);
+        return `reply:${message.text}`;
+      },
+    };
+    adapter = new BaileysWhatsAppAdapter(handler, database.processedMessages, {
+      authDirectory: 'unused',
+      expectedBotNumber: '03001234567',
+      allowedNumbers: ['03007654321'],
+      reconnectMaximumMs: 60_000,
+      socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+      now: () => new Date('2026-08-21T07:00:00.000Z'),
+    });
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        inbound('923001111111@s.whatsapp.net', 'unauthorized', 'portfolio'),
+        inbound('923007654321@s.whatsapp.net', 'owner-1', 'portfolio'),
+      ],
+    });
+    await settle();
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [inbound('923007654321@s.whatsapp.net', 'owner-1', 'portfolio')],
+    });
+    await settle();
+
+    expect(seen).toEqual(['portfolio']);
+    expect(socket.sent).toEqual([
+      { jid: '923007654321@s.whatsapp.net', text: 'reply:portfolio' },
+    ]);
+    expect(
+      database.processedMessages.find('923007654321@s.whatsapp.net:owner-1')?.status,
+    ).toBe('SENT');
+    expect(
+      database.processedMessages.find('923001111111@s.whatsapp.net:unauthorized'),
+    ).toBeUndefined();
+  });
+
+  it('rejects a session paired to the wrong bot account', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923009999999:1@s.whatsapp.net' });
+    adapter = new BaileysWhatsAppAdapter(
+      { async handle() { return 'must not run'; } },
+      database.processedMessages,
+      {
+        authDirectory: 'unused',
+        expectedBotNumber: '03001234567',
+        allowedNumbers: ['03007654321'],
+        reconnectMaximumMs: 60_000,
+        socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+      },
+    );
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    expect(socket.ended).toBe(true);
+  });
+});
