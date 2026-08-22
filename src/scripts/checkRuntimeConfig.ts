@@ -20,6 +20,10 @@ function main(): void {
   console.log(`OpenAI API key configured: ${config.openAiApiKey === undefined ? 'NO' : 'YES'}`);
   console.log(`xAI model: ${config.xAiModel}`);
   console.log(`xAI API key configured: ${config.xAiApiKey === undefined ? 'NO' : 'YES'}`);
+  console.log(`Public assistant name: ${config.assistantPublicName}`);
+  console.log(`Stock activation command: ${config.stockActivationCommand}`);
+  console.log(`Normal conversation provider: ${config.normalConversationProvider}`);
+  console.log(`Stock conversation provider: ${config.stockConversationProvider}`);
   console.log(`FFmpeg executable: ${config.ffmpegPath}`);
 }
 

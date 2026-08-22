@@ -4,7 +4,7 @@
 **Furqan**. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
 portfolio/buy/sell tables, records transparent heuristic direction estimates, and
 reviews them against manually recorded closes. Normal owner chat uses Grok with Furqan's
-reviewed personality contract. After the owner sends `active stock`, isolated stock-guru
+reviewed personality contract. After the owner sends `init stock`, isolated stock-guru
 mode uses the OpenAI Responses API with bounded local context. Owner voice notes, JPEG/PNG
 images, short videos, and explicit image-generation prompts are supported.
 
@@ -56,6 +56,10 @@ Defaults:
 | `WHATSAPP_RECONNECT_MAX_MS` | `60000` | reconnect delay ceiling |
 | `FURQAN_OPENAI_API_KEY` | none | dedicated project secret for natural stock conversation |
 | `FURQAN_XAI_API_KEY` | none | xAI secret for normal Grok conversation |
+| `FURQAN_PUBLIC_NAME` | `Furqan` | only user-facing assistant identity |
+| `STOCK_ACTIVATION_COMMAND` | `init stock` | exact owner-only stock-mode activation phrase |
+| `NORMAL_CONVERSATION_PROVIDER` | `XAI` | enforced normal final-response provider |
+| `STOCK_CONVERSATION_PROVIDER` | `OPENAI` | enforced stock final-response provider |
 | `OPENAI_MODEL` | `gpt-5.4-mini` | configurable Responses API model |
 | `OPENAI_TIMEOUT_MS` | `30000` | model request timeout |
 | `OPENAI_MAX_OUTPUT_TOKENS` | `800` | model response ceiling |
@@ -163,7 +167,7 @@ scanned, the process refuses to handle messages.
 From the owner number configured in `.env`, send:
 
 ```text
-active stock
+init stock
 portfolio
 ```
 
@@ -203,7 +207,7 @@ health endpoint to loopback unless a protected monitoring proxy requires otherwi
 ## Commands
 
 ```text
-active stock
+init stock
 deactive stock
 help
 portfolio
@@ -222,10 +226,12 @@ review today
 
 Important semantics:
 
-- Normal owner conversation is available before activation when the OpenAI key is configured.
+- Normal owner conversation is available before activation when the xAI key is configured.
 - Grok is primary for normal conversation when the xAI key is configured. OpenAI remains
   primary for active-stock conversation and handles transcription/image generation.
-- `active stock` is an owner-only persistent specialist-mode gate. Every activation or
+- The public identity is only `Furqan`; internal provider/model names are not disclosed in
+  user-facing identity answers. Normal mode provides no stock/PSX analysis before `init stock`.
+- `init stock` is the only owner activation command and a persistent specialist-mode gate. Every activation or
   deactivation clears conversational history so normal and stock contexts do not mix.
 - `cash` and `buying power` are independent user-reported state.
 - `update` sets an absolute holding state and journals a manual adjustment. Quantity

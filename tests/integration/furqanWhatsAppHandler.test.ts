@@ -57,7 +57,7 @@ describe('FurqanWhatsAppHandler', () => {
   });
 
   it('passes a screenshot to vision in the persisted mode', async () => {
-    await activated.handle({ senderId: OWNER, text: 'active stock' });
+    await activated.handle({ senderId: OWNER, text: 'init stock' });
     const handler = new FurqanWhatsAppHandler({
       ownerJid: OWNER,
       textHandler: activated,

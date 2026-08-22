@@ -21,6 +21,10 @@ export interface AppConfig {
   readonly xAiApiKey?: string;
   readonly xAiModel: string;
   readonly xAiTimeoutMs: number;
+  readonly assistantPublicName: string;
+  readonly stockActivationCommand: string;
+  readonly normalConversationProvider: 'XAI';
+  readonly stockConversationProvider: 'OPENAI';
   readonly mediaImageMaximumBytes: number;
   readonly mediaAudioMaximumBytes: number;
   readonly mediaVideoMaximumBytes: number;
@@ -66,6 +70,19 @@ function validateTimeZone(timeZone: string): string {
   } catch {
     throw new ConfigurationError(`APP_TIME_ZONE is invalid: ${timeZone}`);
   }
+}
+
+function parseFixedValue<TExpected extends string>(
+  value: string | undefined,
+  fallback: string,
+  name: string,
+  expected: TExpected,
+): TExpected {
+  const parsed = value?.trim() || fallback;
+  if (parsed.toUpperCase() !== expected.toUpperCase()) {
+    throw new ConfigurationError(`${name} must be ${expected}`);
+  }
+  return expected;
 }
 
 function parsePhoneNumber(value: string, name: string): string {
@@ -147,6 +164,30 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       30_000,
       'XAI_TIMEOUT_MS',
       120_000,
+    ),
+    assistantPublicName: parseFixedValue(
+      environment.FURQAN_PUBLIC_NAME,
+      'Furqan',
+      'FURQAN_PUBLIC_NAME',
+      'Furqan',
+    ),
+    stockActivationCommand: parseFixedValue(
+      environment.STOCK_ACTIVATION_COMMAND,
+      'init stock',
+      'STOCK_ACTIVATION_COMMAND',
+      'init stock',
+    ),
+    normalConversationProvider: parseFixedValue(
+      environment.NORMAL_CONVERSATION_PROVIDER,
+      'XAI',
+      'NORMAL_CONVERSATION_PROVIDER',
+      'XAI',
+    ),
+    stockConversationProvider: parseFixedValue(
+      environment.STOCK_CONVERSATION_PROVIDER,
+      'OPENAI',
+      'STOCK_CONVERSATION_PROVIDER',
+      'OPENAI',
     ),
     mediaImageMaximumBytes: parseBoundedPositiveInteger(
       environment.MEDIA_IMAGE_MAX_BYTES,

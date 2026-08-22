@@ -14,6 +14,8 @@ export interface OpenAiCompatibleLanguageModelOptions {
   readonly maxOutputTokens: number;
   readonly provider: 'OPENAI' | 'XAI';
   readonly baseUrl?: string;
+  readonly publicName: string;
+  readonly stockActivationCommand: string;
 }
 
 function buildInput(request: StockConversationRequest): ResponseInput {
@@ -60,6 +62,10 @@ export class OpenAiCompatibleLanguageModel implements StockLanguageModel {
         request.mode,
         request.portfolioContext,
         request.reviewerNotes,
+        {
+          publicName: this.options.publicName,
+          stockActivationCommand: this.options.stockActivationCommand,
+        },
       ),
       input: buildInput(request),
       max_output_tokens: this.options.maxOutputTokens,

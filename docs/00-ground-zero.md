@@ -60,7 +60,7 @@ this release.
   not evidence that the bot executed a trade.
 - The dedicated WhatsApp identity and sole initial owner are runtime secrets configured
   only in the ignored local `.env`; no real phone number belongs in version control.
-- `active stock` is a persistent owner-only gate. Free-form model conversation remains
+- `init stock` is a persistent owner-only gate. Free-form stock conversation remains
   unavailable until that exact mode is activated.
 
 ## Success criteria

@@ -17,15 +17,17 @@ PSX feed, or automated trade execution.
 | Workload | Primary provider | Fallback or reviewer |
 |---|---|---|
 | Normal text conversation | xAI Grok | OpenAI only if Grok is not configured |
-| Active stock conversation | OpenAI | no Grok fallback for the final stock answer |
+| Activated stock conversation after `init stock` | OpenAI | no Grok fallback for the final stock answer |
 | Voice transcription | OpenAI transcription | none |
 | Normal image understanding | xAI Grok | OpenAI if Grok is unavailable |
 | Active-stock image understanding | OpenAI | none |
 | Image generation | OpenAI image model | none |
 | Short-video understanding | local FFmpeg extraction plus the mode's primary model | none |
 
-The Furqan personality and truthfulness contract is supplied to both conversation providers.
+The OpenAI-reviewed Furqan personality and truthfulness contract is supplied to both conversation providers.
 Personality is a reviewed instruction contract, not a claim that either provider is a human.
+Normal-mode final conversation is produced by Grok. Stock-mode final conversation is produced
+by OpenAI only after the exact owner command `init stock`.
 
 ## Consultation policy
 
@@ -142,7 +144,7 @@ rejected for this MVP.
 4. An authorized short video is represented by bounded frames plus optional transcript and all
    temporary files are cleaned up.
 5. An explicit image request returns exactly one image through Baileys.
-6. Normal free-form text uses Grok when configured; active stock free-form text uses OpenAI.
+6. Normal free-form text uses Grok when configured; `init stock` mode free-form text uses OpenAI.
 7. Consultation performs at most one reviewer call and one primary call, only for an explicit
    consultation phrase.
 8. Deterministic commands remain local and never call Grok or OpenAI.

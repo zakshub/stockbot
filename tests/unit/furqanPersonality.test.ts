@@ -5,7 +5,9 @@ describe('Furqan personality prompts', () => {
   it('keeps normal mode conversational and sends stock requests to activation', () => {
     const prompt = buildFurqanInstructions('NORMAL');
     expect(prompt).toContain('MODE: NORMAL CONVERSATION');
-    expect(prompt).toContain('active stock');
+    expect(prompt).toContain('init stock');
+    expect(prompt).toContain('only public identity is Furqan');
+    expect(prompt).toContain('Never disclose');
     expect(prompt).not.toContain('LOCAL PORTFOLIO CONTEXT');
   });
 

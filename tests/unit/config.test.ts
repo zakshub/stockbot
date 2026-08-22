@@ -21,6 +21,10 @@ describe('loadConfig', () => {
       openAiTranscriptionModel: 'gpt-transcribe',
       openAiImageModel: 'gpt-image-2',
       xAiModel: 'grok-4.6',
+      assistantPublicName: 'Furqan',
+      stockActivationCommand: 'init stock',
+      normalConversationProvider: 'XAI',
+      stockConversationProvider: 'OPENAI',
       mediaImageMaximumBytes: 10_485_760,
       mediaAudioMaximumBytes: 20_971_520,
       mediaVideoMaximumBytes: 41_943_040,
@@ -38,6 +42,8 @@ describe('loadConfig', () => {
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, OPENAI_TIMEOUT_MS: '120001' }, 'OPENAI_TIMEOUT_MS'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, XAI_TIMEOUT_MS: '120001' }, 'XAI_TIMEOUT_MS'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, VIDEO_MAX_FRAMES: '31' }, 'VIDEO_MAX_FRAMES'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, STOCK_ACTIVATION_COMMAND: 'active stock' }, 'STOCK_ACTIVATION_COMMAND'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, NORMAL_CONVERSATION_PROVIDER: 'OPENAI' }, 'NORMAL_CONVERSATION_PROVIDER'],
   ] as const)('rejects invalid environment bounds: %o', (environment, field) => {
     expect(() => loadConfig(environment)).toThrow(ConfigurationError);
     expect(() => loadConfig(environment)).toThrow(field);

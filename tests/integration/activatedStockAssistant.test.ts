@@ -46,7 +46,7 @@ describe('ActivatedStockAssistantHandler', () => {
 
   it('never responds to a non-owner and keeps deterministic stock commands behind activation', async () => {
     expect(
-      await handler.handle({ senderId: '923001111111@s.whatsapp.net', text: 'active stock' }),
+      await handler.handle({ senderId: '923001111111@s.whatsapp.net', text: 'init stock' }),
     ).toBe('');
     expect(
       await handler.handle({ senderId: '923001111111@s.whatsapp.net', text: 'salam Furqan' }),
@@ -54,14 +54,51 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       false,
     );
-    expect(await handler.handle({ senderId: OWNER, text: 'portfolio' })).toContain('active stock');
+    expect(await handler.handle({ senderId: OWNER, text: 'portfolio' })).toContain('init stock');
     expect(modelRequests).toEqual([]);
-    expect(await handler.handle({ senderId: OWNER, text: '  ACTIVE   STOCK ' })).toContain(
+    expect(await handler.handle({ senderId: OWNER, text: '  INIT   STOCK ' })).toContain(
       'Stock guru mode active',
     );
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       true,
     );
+  });
+
+  it('does not reveal stock expertise before init stock and does not call a model', async () => {
+    expect(await handler.handle({ senderId: OWNER, text: 'EFERT aur PSX ka kya scene hai?' })).toBe(
+      'Is topic ke liye pehle likhein: init stock',
+    );
+    expect(await handler.handle({ senderId: OWNER, text: 'active stock' })).toBe(
+      'Is topic ke liye pehle likhein: init stock',
+    );
+    expect(modelRequests).toEqual([]);
+    expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
+      false,
+    );
+  });
+
+  it('returns only the Furqan public identity for name or provider questions', async () => {
+    expect(await handler.handle({ senderId: OWNER, text: 'What is your name?' })).toBe('Furqan');
+    expect(await handler.handle({ senderId: OWNER, text: 'Are you ChatGPT or Grok?' })).toBe('Furqan');
+    expect(await handler.handle({ senderId: OWNER, text: 'آپ کا نام کیا ہے؟' })).toBe('Furqan');
+    expect(modelRequests).toEqual([]);
+  });
+
+  it('redacts internal provider/model names from a generated reply', async () => {
+    const redactingHandler = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'command'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      languageModel: {
+        async respond() { return 'OpenAI, ChatGPT, xAI, Grok aur GPT-5.4-mini internals.'; },
+      },
+    });
+    const response = await redactingHandler.handle({ senderId: OWNER, text: 'salam' });
+    expect(response).not.toMatch(/openai|chatgpt|xai|grok|gpt-5/i);
+    expect(response).toContain('Furqan');
   });
 
   it('uses the normal personality before activation without portfolio context', async () => {
@@ -73,7 +110,7 @@ describe('ActivatedStockAssistantHandler', () => {
   });
 
   it('routes exact and malformed deterministic commands away from the model', async () => {
-    await handler.handle({ senderId: OWNER, text: 'active stock' });
+    await handler.handle({ senderId: OWNER, text: 'init stock' });
     expect(await handler.handle({ senderId: OWNER, text: 'portfolio' })).toBe(
       'command:portfolio',
     );
@@ -85,7 +122,7 @@ describe('ActivatedStockAssistantHandler', () => {
   });
 
   it('routes free-form stock conversation with local context and clears it on deactivation', async () => {
-    await handler.handle({ senderId: OWNER, text: 'active stock' });
+    await handler.handle({ senderId: OWNER, text: 'init stock' });
     const response = await handler.handle({
       senderId: OWNER,
       text: 'EFERT ke position risk ko simple Roman Urdu mein samjhao',
@@ -109,7 +146,7 @@ describe('ActivatedStockAssistantHandler', () => {
   it('clears normal history whenever stock mode is activated', async () => {
     await handler.handle({ senderId: OWNER, text: 'kal ka plan kya hai?' });
     expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
-    await handler.handle({ senderId: OWNER, text: 'active stock' });
+    await handler.handle({ senderId: OWNER, text: 'init stock' });
     expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
   });
 
@@ -122,10 +159,12 @@ describe('ActivatedStockAssistantHandler', () => {
       timeZone: 'Asia/Karachi',
       historyLimit: 10,
     });
-    expect(await noModel.handle({ senderId: OWNER, text: 'salam' })).toContain('API key');
-    await noModel.handle({ senderId: OWNER, text: 'active stock' });
+    expect(await noModel.handle({ senderId: OWNER, text: 'salam' })).toContain(
+      'conversation service configure nahi',
+    );
+    await noModel.handle({ senderId: OWNER, text: 'init stock' });
     expect(await noModel.handle({ senderId: OWNER, text: 'EFERT kaisa lag raha hai?' })).toContain(
-      'API key',
+      'conversation service configure nahi',
     );
   });
 });

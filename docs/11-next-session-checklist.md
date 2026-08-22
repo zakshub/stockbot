@@ -48,7 +48,7 @@ execution or guaranteed prediction claims are in scope.
 
 ### 6. Activate Furqan from the owner account
 
-- [ ] Send `active stock` from the configured owner.
+- [ ] Send `init stock` from the configured owner.
 - [ ] Confirm the activation acknowledgement.
 - [ ] Send `help` and `portfolio`.
 - Expected result: only the owner receives replies and the seeded portfolio is shown correctly.

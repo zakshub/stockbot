@@ -5,6 +5,8 @@ export interface XAiLanguageModelOptions {
   readonly model: string;
   readonly timeoutMs: number;
   readonly maxOutputTokens: number;
+  readonly publicName: string;
+  readonly stockActivationCommand: string;
 }
 
 export class XAiLanguageModel extends OpenAiCompatibleLanguageModel {

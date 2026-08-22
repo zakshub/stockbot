@@ -211,7 +211,7 @@ From the owner number only:
 
 ```text
 salam
-active stock
+init stock
 portfolio
 EFERT ki position risk simple batao
 deactivate stock

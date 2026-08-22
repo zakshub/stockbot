@@ -17,10 +17,11 @@
 
 ## Commands
 
-### `active stock`
+### `init stock`
 
 Owner-only transport command. Persistently activates deterministic commands and
 free-form stock conversation. It is handled before the financial command parser.
+The legacy phrase `active stock` does not activate the mode.
 
 ### `deactive stock` / `deactivate stock`
 

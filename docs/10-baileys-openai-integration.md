@@ -23,9 +23,13 @@ Last updated: 2026-08-22
 ## Product identity
 
 The assistant's display name is **Furqan**. It communicates naturally in the owner's
-language (Roman Urdu, Urdu, or English) and may handle brief greetings and conversational
+requested language and may handle brief greetings and conversational
 continuity. Its substantive expertise is restricted to PSX, stocks, the stored portfolio,
 risk, and the deterministic project features.
+
+Provider/model/vendor names are internal runtime configuration. Identity questions return
+only `Furqan`, and a final response sanitizer removes accidental provider/model-name leakage.
+Human-like tone is a style target, not permission to fabricate a human biography.
 
 Furqan does not proactively add repetitive technology disclosures to every response.
 It must not claim to be a human, invent a personal life, or deny that AI/software is
@@ -36,7 +40,8 @@ live data that was not supplied, or completed trade execution.
 
 - Normal conversation mode starts active and stock specialist mode starts inactive on a
   fresh database.
-- Only the authorized owner may send `active stock` to activate it.
+- Only the authorized owner may send `init stock` to activate it. The legacy phrase
+  `active stock` is rejected by the normal-mode stock gate.
 - Activation is case-insensitive, whitespace-normalized, and persisted across restarts.
 - Every activation/deactivation transition clears stored AI conversation history.
 - `deactive stock` or `deactivate stock` returns to normal conversation mode.
@@ -173,7 +178,7 @@ and make no claim that any usage pattern is ban-proof.
 ## Acceptance criteria
 
 1. First start emits a QR and successful scan connects only the configured bot account.
-2. `active stock` from the owner persists activation; the same text from anyone else gets
+2. `init stock` from the owner persists activation; the same text from anyone else gets
    no response and changes no state.
 3. `portfolio` from the owner returns exactly one deterministic response.
 4. A free-form PSX question from the active owner uses the configured OpenAI model and

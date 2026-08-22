@@ -37,7 +37,7 @@ and its acceptance criteria first.
   and use no certainty language.
 - The production WhatsApp adapter is Baileys, linked to the dedicated bot number and
   restricted to the configured owner. HTTP remains health/local-test infrastructure.
-- Normal free-form WhatsApp conversation uses Grok when configured; active stock mode uses
+- Normal free-form WhatsApp conversation uses Grok when configured; `init stock` mode uses
   OpenAI. Cross-provider review is explicit and bounded, never an open-ended model loop.
 - Timestamps are stored as UTC ISO-8601 strings; trading/session dates are derived in
   the configured `APP_TIME_ZONE` (default `Asia/Karachi`).

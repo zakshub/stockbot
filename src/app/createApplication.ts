@@ -41,6 +41,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           model: config.openAiModel,
           timeoutMs: config.openAiTimeoutMs,
           maxOutputTokens: config.openAiMaxOutputTokens,
+          publicName: config.assistantPublicName,
+          stockActivationCommand: config.stockActivationCommand,
         });
   const grokLanguageModel =
     config.xAiApiKey === undefined
@@ -50,6 +52,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           model: config.xAiModel,
           timeoutMs: config.xAiTimeoutMs,
           maxOutputTokens: config.openAiMaxOutputTokens,
+          publicName: config.assistantPublicName,
+          stockActivationCommand: config.stockActivationCommand,
         });
   const languageModel =
     openAiLanguageModel === undefined && grokLanguageModel === undefined
@@ -66,6 +70,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     timeZone: config.timeZone,
     historyLimit: config.assistantHistoryLimit,
     ...(languageModel === undefined ? {} : { languageModel }),
+    publicName: config.assistantPublicName,
+    stockActivationCommand: config.stockActivationCommand,
   });
   const openAiMediaService =
     config.openAiApiKey === undefined
