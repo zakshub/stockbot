@@ -5,6 +5,7 @@ import type {
   CashStateRepository,
   HoldingRepository,
   MarketSnapshotRepository,
+  OwnerPreferenceRepository,
   PredictionRepository,
   PredictionReviewRepository,
   ProcessedMessageRepository,
@@ -29,6 +30,9 @@ import type {
   NewStockSnapshot,
   NewTradeJournalEntry,
   OwnerPersona,
+  OwnerPreference,
+  OwnerPreferenceSourceKind,
+  OwnerPreferenceStatus,
   PredictionFactor,
   PredictionReason,
   PredictionResult,
@@ -36,6 +40,7 @@ import type {
   ProcessedMessage,
   ProcessedMessageStatus,
   SnapshotType,
+  SaveOwnerPreference,
   StockSnapshot,
   TradeJournalEntry,
 } from '../domain/types';
@@ -141,6 +146,18 @@ interface ProcessedMessageRow {
   readonly response_text: string | null;
   readonly last_error: string | null;
   readonly sent_at: string | null;
+  readonly updated_at: string;
+}
+
+interface OwnerPreferenceRow {
+  readonly id: number;
+  readonly owner_jid: string;
+  readonly normalized_text: string;
+  readonly preference_text: string;
+  readonly source_kind: OwnerPreferenceSourceKind;
+  readonly status: OwnerPreferenceStatus;
+  readonly source_message_id: string | null;
+  readonly created_at: string;
   readonly updated_at: string;
 }
 
@@ -362,6 +379,20 @@ function mapProcessedMessage(row: ProcessedMessageRow): ProcessedMessage {
     ...(row.response_text === null ? {} : { responseText: row.response_text }),
     ...(row.last_error === null ? {} : { lastError: row.last_error }),
     ...(row.sent_at === null ? {} : { sentAt: row.sent_at }),
+  };
+}
+
+function mapOwnerPreference(row: OwnerPreferenceRow): OwnerPreference {
+  return {
+    id: row.id,
+    ownerJid: row.owner_jid,
+    normalizedText: row.normalized_text,
+    preferenceText: row.preference_text,
+    sourceKind: row.source_kind,
+    status: row.status,
+    ...(row.source_message_id === null ? {} : { sourceMessageId: row.source_message_id }),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -1072,6 +1103,126 @@ export class SqliteProcessedMessageRepository implements ProcessedMessageReposit
   }
 }
 
+export class SqliteOwnerPreferenceRepository implements OwnerPreferenceRepository {
+  public constructor(private readonly database: Database.Database) {}
+
+  public save(input: SaveOwnerPreference): { readonly preference: OwnerPreference; readonly changed: boolean } {
+    const existing = this.findByNormalizedText(input.ownerJid, input.normalizedText);
+    if (existing !== undefined && (existing.status === 'APPROVED' || existing.status === input.status)) {
+      return { preference: existing, changed: false };
+    }
+    if (existing !== undefined) {
+      this.database.prepare(`
+        UPDATE owner_preferences
+        SET preference_text = ?, source_kind = ?, status = ?, source_message_id = ?, updated_at = ?
+        WHERE id = ? AND owner_jid = ?
+      `).run(
+        input.preferenceText,
+        input.sourceKind,
+        input.status,
+        input.sourceMessageId ?? null,
+        input.now,
+        existing.id,
+        input.ownerJid,
+      );
+      return { preference: this.require(input.ownerJid, existing.id), changed: true };
+    }
+    const result = this.database.prepare(`
+      INSERT INTO owner_preferences (
+        owner_jid, normalized_text, preference_text, source_kind, status,
+        source_message_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      input.ownerJid,
+      input.normalizedText,
+      input.preferenceText,
+      input.sourceKind,
+      input.status,
+      input.sourceMessageId ?? null,
+      input.now,
+      input.now,
+    );
+    return { preference: this.require(input.ownerJid, asInsertedId(result)), changed: true };
+  }
+
+  public find(ownerJid: string, id: number): OwnerPreference | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM owner_preferences WHERE owner_jid = ? AND id = ?',
+    ).get(ownerJid, id) as OwnerPreferenceRow | undefined;
+    return row === undefined ? undefined : mapOwnerPreference(row);
+  }
+
+  public findByNormalizedText(ownerJid: string, normalizedText: string): OwnerPreference | undefined {
+    const row = this.database.prepare(
+      'SELECT * FROM owner_preferences WHERE owner_jid = ? AND normalized_text = ?',
+    ).get(ownerJid, normalizedText) as OwnerPreferenceRow | undefined;
+    return row === undefined ? undefined : mapOwnerPreference(row);
+  }
+
+  public latestPending(ownerJid: string): OwnerPreference | undefined {
+    const row = this.database.prepare(`
+      SELECT * FROM owner_preferences
+      WHERE owner_jid = ? AND status = 'PENDING'
+      ORDER BY updated_at DESC, id DESC LIMIT 1
+    `).get(ownerJid) as OwnerPreferenceRow | undefined;
+    return row === undefined ? undefined : mapOwnerPreference(row);
+  }
+
+  public list(ownerJid: string, status: OwnerPreferenceStatus, limit: number): OwnerPreference[] {
+    if (!Number.isSafeInteger(limit) || limit <= 0) {
+      throw new RangeError('Owner preference limit must be a positive safe integer');
+    }
+    const rows = this.database.prepare(`
+      SELECT * FROM owner_preferences
+      WHERE owner_jid = ? AND status = ?
+      ORDER BY updated_at DESC, id DESC LIMIT ?
+    `).all(ownerJid, status, limit) as OwnerPreferenceRow[];
+    return rows.map(mapOwnerPreference);
+  }
+
+  public setStatus(
+    ownerJid: string,
+    id: number,
+    status: OwnerPreferenceStatus,
+    now: string,
+  ): OwnerPreference | undefined {
+    const result = this.database.prepare(`
+      UPDATE owner_preferences SET status = ?, updated_at = ?
+      WHERE owner_jid = ? AND id = ?
+    `).run(status, now, ownerJid, id);
+    return result.changes === 0 ? undefined : this.require(ownerJid, id);
+  }
+
+  public counts(ownerJid: string): Readonly<Record<OwnerPreferenceStatus, number>> {
+    const rows = this.database.prepare(`
+      SELECT status, count(*) AS count FROM owner_preferences
+      WHERE owner_jid = ? GROUP BY status
+    `).all(ownerJid) as Array<{ readonly status: OwnerPreferenceStatus; readonly count: number }>;
+    const result: Record<OwnerPreferenceStatus, number> = {
+      PENDING: 0,
+      APPROVED: 0,
+      REJECTED: 0,
+      FORGOTTEN: 0,
+    };
+    for (const row of rows) result[row.status] = row.count;
+    return result;
+  }
+
+  public latestUpdatedAt(ownerJid: string): string | undefined {
+    const value = this.database.prepare(`
+      SELECT updated_at FROM owner_preferences
+      WHERE owner_jid = ? ORDER BY updated_at DESC, id DESC LIMIT 1
+    `).pluck().get(ownerJid) as string | undefined;
+    return value;
+  }
+
+  private require(ownerJid: string, id: number): OwnerPreference {
+    const result = this.find(ownerJid, id);
+    if (result === undefined) throw new Error(`Owner preference ${id} does not exist`);
+    return result;
+  }
+}
+
 export class SqliteUnitOfWork implements UnitOfWork {
   public constructor(private readonly database: Database.Database) {}
 
@@ -1092,6 +1243,7 @@ export function createSqliteRepositories(database: Database.Database): Repositor
     assistantState: new SqliteAssistantStateRepository(database),
     assistantMessages: new SqliteAssistantMessageRepository(database),
     processedMessages: new SqliteProcessedMessageRepository(database),
+    ownerPreferences: new SqliteOwnerPreferenceRepository(database),
     unitOfWork: new SqliteUnitOfWork(database),
   };
 }

@@ -4,6 +4,7 @@ import type { StockLanguageModel } from '../../src/app/ports/stockLanguageModel'
 import type { TextMessageHandler } from '../../src/app/ports/textMessageHandler';
 import { createDatabaseContext, type DatabaseContext } from '../../src/database';
 import { FixedClock } from '../../src/shared/clock';
+import type { OwnerPreference } from '../../src/domain/types';
 
 const OWNER = '923007654321@s.whatsapp.net';
 
@@ -195,6 +196,8 @@ describe('ActivatedStockAssistantHandler', () => {
       .toContain('available nahi');
     expect(await publicHandler.handle({ senderId: stranger, text: 'EFERT ka portfolio dikhao' }))
       .toContain('available nahi');
+    expect(await publicHandler.handle({ senderId: stranger, text: 'remember that call me boss' }))
+      .toContain('available nahi');
     expect(modelRequests).toHaveLength(callsBeforeRestricted);
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive)
       .toBe(false);
@@ -205,6 +208,81 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(await publicHandler.handle({ senderId: stranger, text: 'one more ordinary message' }))
       .toContain('Ek minute baad');
     expect(modelRequests).toHaveLength(6);
+  });
+
+  it('stages automatic Sabeen learning, requires owner confirmation, injects only approved memory, and forgets it', async () => {
+    const synced: OwnerPreference[][] = [];
+    const learningHandler = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'command'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      languageModel: {
+        async respond(request) {
+          modelRequests.push(request);
+          return 'samajh gayi';
+        },
+      },
+      sabeenLearningEnabled: true,
+      sabeenMaximumApprovedPreferences: 100,
+      sabeenProfileStore: {
+        readCurrentProfile() { return 'private'; },
+        syncApproved(preferences) { synced.push([...preferences]); },
+        status() { return { path: 'private', bytes: 7, sha256: 'a'.repeat(64), modifiedAt: 'now' }; },
+      },
+    });
+
+    const candidate = await learningHandler.handle({
+      senderId: OWNER,
+      messageId: 'm1',
+      text: 'I prefer short Roman Urdu replies',
+    });
+    expect(candidate).toContain('yes remember / no forget');
+    expect(database.ownerPreferences.counts(OWNER).PENDING).toBe(1);
+    expect(modelRequests[0]?.approvedPreferences).toEqual([]);
+
+    expect(await learningHandler.handle({ senderId: OWNER, text: 'yes remember' }))
+      .toContain('permanently yaad');
+    expect(synced.at(-1)?.[0]?.status).toBe('APPROVED');
+    await learningHandler.handle({ senderId: OWNER, text: 'acha' });
+    expect(modelRequests.at(-1)?.approvedPreferences).toEqual(['I prefer short Roman Urdu replies']);
+
+    expect(await learningHandler.handle({ senderId: OWNER, text: 'what do you remember about me' }))
+      .toContain('I prefer short Roman Urdu replies');
+    const id = database.ownerPreferences.list(OWNER, 'APPROVED', 10)[0]?.id;
+    expect(id).toBeDefined();
+    expect(await learningHandler.handle({ senderId: OWNER, text: `forget preference ${id}` }))
+      .toContain('Bhool gayi');
+    expect(database.ownerPreferences.counts(OWNER).FORGOTTEN).toBe(1);
+    expect(synced.at(-1)).toEqual([]);
+  });
+
+  it('approves explicit owner memory without model use and rejects sensitive values', async () => {
+    const explicitHandler = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'command'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      languageModel: { async respond() { throw new Error('must not run'); } },
+      sabeenLearningEnabled: true,
+      sabeenMaximumApprovedPreferences: 1,
+      sabeenProfileStore: {
+        readCurrentProfile() { return 'private'; },
+        syncApproved() {},
+        status() { return { path: 'private', bytes: 7, sha256: 'a'.repeat(64), modifiedAt: 'now' }; },
+      },
+    });
+    expect(await explicitHandler.handle({ senderId: OWNER, text: 'remember that call me Zak' }))
+      .toContain('Yaad rakh liya');
+    expect(await explicitHandler.handle({ senderId: OWNER, text: 'remember that my API key is abc' }))
+      .toContain('sensitive');
+    expect(await explicitHandler.handle({ senderId: OWNER, text: 'remember that use emojis' }))
+      .toContain('limit 1');
+    expect(database.ownerPreferences.list(OWNER, 'APPROVED', 10)).toHaveLength(1);
   });
 
   it('provides mode-specific fallback when no language model is configured', async () => {

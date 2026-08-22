@@ -26,6 +26,7 @@ and its acceptance criteria first.
 14. [13-vps-24x7-deployment-runbook.md](13-vps-24x7-deployment-runbook.md) — hardened single-instance Ubuntu/PM2 deployment and recovery procedure
 15. [14-multimodal-and-dual-model-contract.md](14-multimodal-and-dual-model-contract.md) — owner-only voice/image/video handling, image generation, and bounded Grok/OpenAI routing
 16. [15-owner-persona-and-public-access-contract.md](15-owner-persona-and-public-access-contract.md) — Sabeen/Furqan owner modes, provider routing, and restricted public text access
+17. [16-sabeen-confirmed-learning-contract.md](16-sabeen-confirmed-learning-contract.md) — private source loading, confirmed owner-preference learning, audit, and status proof
 
 ## Decision summary
 

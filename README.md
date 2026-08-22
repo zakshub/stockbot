@@ -40,6 +40,18 @@ Edit the new `.env` and set `FURQAN_OPENAI_API_KEY` and `FURQAN_XAI_API_KEY`. Ne
 key into WhatsApp, Git, screenshots, or this chat. The `.env` file and WhatsApp auth directory
 are Git-ignored and must remain private.
 
+The private `docs/personality/owner/sabeen.txt` is intentionally absent from Git clones. Copy
+your reviewed local source into that exact path through a private channel before startup, then
+verify existence without printing it:
+
+```powershell
+Test-Path .\docs\personality\owner\sabeen.txt
+npm run persona:status
+```
+
+Do not place API keys, passwords, OTPs, tokens, card data, or other secrets in this file: its
+full current content is sent to xAI for every owner Sabeen response.
+
 Defaults:
 
 | Variable | Default | Meaning |
@@ -63,7 +75,11 @@ Defaults:
 | `NORMAL_CONVERSATION_PROVIDER` | `XAI` | enforced normal final-response provider |
 | `STOCK_CONVERSATION_PROVIDER` | `OPENAI` | enforced stock final-response provider |
 | `OWNER_DEFAULT_PERSONA` | `SABEEN` | enforced fresh-database owner persona |
-| `SABEEN_PERSONALITY_PATH` | `./docs/personality/owner/runtime-profile.md` | reviewed compact owner persona profile |
+| `SABEEN_PERSONALITY_PATH` | `./docs/personality/owner/runtime-profile.md` | tracked compact persona boundary profile |
+| `SABEEN_PRIVATE_SOURCE_PATH` | `./docs/personality/owner/sabeen.txt` | private, Git-ignored Sabeen source reloaded for each Sabeen request |
+| `SABEEN_LEARNING_ENABLED` | `true` | enable owner-confirmed preference memory |
+| `SABEEN_LEARNING_REQUIRES_CONFIRMATION` | `true` | fixed safety invariant; startup rejects `false` |
+| `SABEEN_MAX_APPROVED_PREFERENCES` | `100` | maximum approved rows sent to Sabeen (1–500) |
 | `OPENAI_MODEL` | `gpt-5.4-mini` | configurable Responses API model |
 | `OPENAI_TIMEOUT_MS` | `30000` | model request timeout |
 | `OPENAI_MAX_OUTPUT_TOKENS` | `800` | model response ceiling |
@@ -83,6 +99,7 @@ Validate the effective configuration without printing secrets:
 
 ```powershell
 npm run config:check
+npm run persona:status
 ```
 
 Use an absolute persistent path in production. The application creates its parent
@@ -219,6 +236,14 @@ init sabeen
 init furqan
 init stock
 deactive stock
+remember that <preference>
+yes remember
+no forget
+what do you remember about me
+show pending preferences
+approve preference <id>
+reject preference <id>
+forget preference <id>
 help
 portfolio
 cash <amount>
@@ -244,6 +269,11 @@ Important semantics:
   provider/model names are not disclosed.
 - `init stock` is the owner-only persistent specialist gate. Every persona/stock transition
   clears owner history so contexts do not mix.
+- Only owner Sabeen mode can learn preferences. Automatic candidates remain pending until
+  `yes remember`; `remember that ...` is explicit approval. Approved memory is auditable in
+  SQLite and mirrored into the Git-ignored private `sabeen.txt` managed appendix.
+- The full current private Sabeen source and approved preferences are transmitted to xAI on
+  every Sabeen request. Keep that file free of secrets and expect higher input-token usage.
 - `cash` and `buying power` are independent user-reported state.
 - `update` sets an absolute holding state and journals a manual adjustment. Quantity
   zero with average zero removes the holding.

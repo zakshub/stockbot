@@ -275,6 +275,27 @@ const migrations: readonly Migration[] = [
         CHECK (owner_persona IN ('SABEEN', 'FURQAN'));
     `,
   },
+  {
+    version: 5,
+    name: 'confirmed_owner_preferences',
+    sql: `
+      CREATE TABLE owner_preferences (
+        id INTEGER PRIMARY KEY,
+        owner_jid TEXT NOT NULL CHECK (length(trim(owner_jid)) > 0),
+        normalized_text TEXT NOT NULL CHECK (length(trim(normalized_text)) BETWEEN 1 AND 240),
+        preference_text TEXT NOT NULL CHECK (length(trim(preference_text)) BETWEEN 1 AND 240),
+        source_kind TEXT NOT NULL CHECK (source_kind IN ('AUTO', 'EXPLICIT')),
+        status TEXT NOT NULL CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'FORGOTTEN')),
+        source_message_id TEXT,
+        created_at TEXT NOT NULL CHECK (length(created_at) > 0),
+        updated_at TEXT NOT NULL CHECK (length(updated_at) > 0),
+        UNIQUE(owner_jid, normalized_text)
+      );
+
+      CREATE INDEX idx_owner_preferences_owner_status_updated
+        ON owner_preferences(owner_jid, status, updated_at DESC, id DESC);
+    `,
+  },
 ];
 
 function ensureMigrationTable(database: Database.Database): void {

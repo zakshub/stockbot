@@ -161,3 +161,24 @@ adds `assistant_state`, `assistant_messages`, and `processed_messages` as infras
 state. Their exact delivery, activation, retention, and secret boundaries are defined in
 [`10-baileys-openai-integration.md`](10-baileys-openai-integration.md). WhatsApp auth
 keys and the OpenAI API key are deliberately not stored in these tables.
+
+Migration version 5 adds `owner_preferences` for confirmed owner-only Sabeen memory.
+SQLite is authoritative; the private personality source receives only a generated mirror
+of approved rows.
+
+### `owner_preferences`
+
+| Column | Contract |
+|---|---|
+| `id` | integer primary key exposed to owner approval/forget commands |
+| `owner_jid` | normalized sole-owner JID |
+| `normalized_text` | whitespace/case-normalized duplicate key, unique per owner |
+| `preference_text` | bounded preference text; never a secret vault |
+| `source_kind` | `AUTO` or `EXPLICIT` |
+| `status` | `PENDING`, `APPROVED`, `REJECTED`, or `FORGOTTEN` |
+| `source_message_id` | optional originating WhatsApp message ID |
+| `created_at` / `updated_at` | UTC audit timestamps |
+
+Only `APPROVED` rows enter a Sabeen model request. Public, Furqan, and stock modes cannot
+read or mutate this table. See
+[`16-sabeen-confirmed-learning-contract.md`](16-sabeen-confirmed-learning-contract.md).

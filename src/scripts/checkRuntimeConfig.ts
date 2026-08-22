@@ -28,6 +28,10 @@ function main(): void {
   console.log(`Stock conversation provider: ${config.stockConversationProvider}`);
   console.log(`Owner default persona: ${config.ownerDefaultPersona}`);
   console.log(`Sabeen personality profile: ${config.sabeenPersonalityPath}`);
+  console.log(`Sabeen private source: ${config.sabeenPrivateSourcePath}`);
+  console.log(`Sabeen confirmed learning: ${config.sabeenLearningEnabled ? 'ENABLED' : 'DISABLED'}`);
+  console.log(`Sabeen learning requires confirmation: ${config.sabeenLearningRequiresConfirmation ? 'YES' : 'NO'}`);
+  console.log(`Sabeen approved preference limit: ${config.sabeenMaximumApprovedPreferences}`);
   console.log(`FFmpeg executable: ${config.ffmpegPath}`);
 }
 

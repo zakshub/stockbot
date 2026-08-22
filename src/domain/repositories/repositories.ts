@@ -12,10 +12,13 @@ import type {
   NewStockSnapshot,
   NewTradeJournalEntry,
   OwnerPersona,
+  OwnerPreference,
+  OwnerPreferenceStatus,
   PredictionResult,
   PredictionReview,
   ProcessedMessage,
   StockSnapshot,
+  SaveOwnerPreference,
   TradeJournalEntry,
 } from '../types';
 
@@ -91,6 +94,22 @@ export interface ProcessedMessageRepository {
   listReady(limit: number): ProcessedMessage[];
 }
 
+export interface OwnerPreferenceRepository {
+  save(input: SaveOwnerPreference): { readonly preference: OwnerPreference; readonly changed: boolean };
+  find(ownerJid: string, id: number): OwnerPreference | undefined;
+  findByNormalizedText(ownerJid: string, normalizedText: string): OwnerPreference | undefined;
+  latestPending(ownerJid: string): OwnerPreference | undefined;
+  list(ownerJid: string, status: OwnerPreferenceStatus, limit: number): OwnerPreference[];
+  setStatus(
+    ownerJid: string,
+    id: number,
+    status: OwnerPreferenceStatus,
+    now: string,
+  ): OwnerPreference | undefined;
+  counts(ownerJid: string): Readonly<Record<OwnerPreferenceStatus, number>>;
+  latestUpdatedAt(ownerJid: string): string | undefined;
+}
+
 export interface Repositories {
   readonly holdings: HoldingRepository;
   readonly cashState: CashStateRepository;
@@ -102,5 +121,6 @@ export interface Repositories {
   readonly assistantState: AssistantStateRepository;
   readonly assistantMessages: AssistantMessageRepository;
   readonly processedMessages: ProcessedMessageRepository;
+  readonly ownerPreferences: OwnerPreferenceRepository;
   readonly unitOfWork: UnitOfWork;
 }

@@ -27,6 +27,7 @@ class SqliteDatabaseContext implements DatabaseContext {
   public readonly assistantState;
   public readonly assistantMessages;
   public readonly processedMessages;
+  public readonly ownerPreferences;
   public readonly unitOfWork;
 
   public constructor(
@@ -43,6 +44,7 @@ class SqliteDatabaseContext implements DatabaseContext {
     this.assistantState = repositories.assistantState;
     this.assistantMessages = repositories.assistantMessages;
     this.processedMessages = repositories.processedMessages;
+    this.ownerPreferences = repositories.ownerPreferences;
     this.unitOfWork = repositories.unitOfWork;
   }
 

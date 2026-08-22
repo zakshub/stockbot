@@ -12,6 +12,12 @@
 
 ### Integration
 
+- Migrate and exercise the `owner_preferences` lifecycle, owner scoping,
+  deduplication, approval, rejection, and forgetting.
+- Prove only approved preferences enter Sabeen prompts; public/Furqan/stock traffic
+  cannot read or mutate owner memory.
+- Prove the private Sabeen file managed appendix is replaced atomically without
+  changing its human-maintained base section.
 - Fresh in-memory migration and table/constraint/index existence.
 - Repository mapping and CRUD using prepared statements.
 - Foreign keys and unique review constraint.

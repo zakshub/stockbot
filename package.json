@@ -16,6 +16,7 @@
     "dev": "tsx watch src/index.ts",
     "whatsapp:pair": "tsx src/index.ts",
     "config:check": "tsx src/scripts/checkRuntimeConfig.ts",
+    "persona:status": "tsx src/scripts/personaStatus.ts",
     "start": "node dist/index.js",
     "cli": "tsx src/cli.ts",
     "db:init": "tsx src/scripts/initDatabase.ts",

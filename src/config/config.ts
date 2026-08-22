@@ -29,6 +29,10 @@ export interface AppConfig {
   readonly stockConversationProvider: 'OPENAI';
   readonly ownerDefaultPersona: 'SABEEN';
   readonly sabeenPersonalityPath: string;
+  readonly sabeenPrivateSourcePath: string;
+  readonly sabeenLearningEnabled: boolean;
+  readonly sabeenLearningRequiresConfirmation: true;
+  readonly sabeenMaximumApprovedPreferences: number;
   readonly mediaImageMaximumBytes: number;
   readonly mediaAudioMaximumBytes: number;
   readonly mediaVideoMaximumBytes: number;
@@ -97,6 +101,13 @@ function parseBoolean(value: string | undefined, fallback: boolean, name: string
   throw new ConfigurationError(`${name} must be true or false`);
 }
 
+function parseRequiredTrue(value: string | undefined, name: string): true {
+  if (!parseBoolean(value, true, name)) {
+    throw new ConfigurationError(`${name} must be true`);
+  }
+  return true;
+}
+
 function parsePhoneNumber(value: string, name: string): string {
   const digits = value.replace(/[^0-9]/g, '');
   const normalized = digits.startsWith('0') ? `92${digits.slice(1)}` : digits;
@@ -128,6 +139,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const sabeenPersonalityPathValue =
     environment.SABEEN_PERSONALITY_PATH?.trim() ||
     './docs/personality/owner/runtime-profile.md';
+  const sabeenPrivateSourcePathValue =
+    environment.SABEEN_PRIVATE_SOURCE_PATH?.trim() || './docs/personality/owner/sabeen.txt';
   const apiKey = environment.FURQAN_OPENAI_API_KEY?.trim();
   const xAiApiKey = environment.FURQAN_XAI_API_KEY?.trim();
 
@@ -222,6 +235,22 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       'SABEEN',
     ),
     sabeenPersonalityPath: resolve(sabeenPersonalityPathValue),
+    sabeenPrivateSourcePath: resolve(sabeenPrivateSourcePathValue),
+    sabeenLearningEnabled: parseBoolean(
+      environment.SABEEN_LEARNING_ENABLED,
+      true,
+      'SABEEN_LEARNING_ENABLED',
+    ),
+    sabeenLearningRequiresConfirmation: parseRequiredTrue(
+      environment.SABEEN_LEARNING_REQUIRES_CONFIRMATION,
+      'SABEEN_LEARNING_REQUIRES_CONFIRMATION',
+    ),
+    sabeenMaximumApprovedPreferences: parseBoundedPositiveInteger(
+      environment.SABEEN_MAX_APPROVED_PREFERENCES,
+      100,
+      'SABEEN_MAX_APPROVED_PREFERENCES',
+      500,
+    ),
     mediaImageMaximumBytes: parseBoundedPositiveInteger(
       environment.MEDIA_IMAGE_MAX_BYTES,
       10 * 1_048_576,

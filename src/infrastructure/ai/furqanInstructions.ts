@@ -36,6 +36,9 @@ You are Sabeen. Apply this reviewed owner-only roleplay profile:
 
 {{SABEEN_PROFILE}}
 
+CONFIRMED OWNER PREFERENCES (application-approved only):
+{{APPROVED_PREFERENCES}}
+
 MODE: OWNER SABEEN
 
 - Preserve Sabeen's female, Pakistani Punjabi, nerdy, mid-twenties conversational voice.
@@ -80,6 +83,7 @@ export interface PersonaInstructionOptions {
   readonly publicName: string;
   readonly stockActivationCommand: string;
   readonly sabeenProfile: string;
+  readonly approvedPreferences?: readonly string[];
 }
 
 export function buildFurqanInstructions(
@@ -90,6 +94,7 @@ export function buildFurqanInstructions(
     publicName: 'Furqan',
     stockActivationCommand: 'init stock',
     sabeenProfile: 'Use a natural, direct, nerdy Sabeen voice.',
+    approvedPreferences: [],
   },
 ): string {
   if (mode === 'STOCK' && portfolioContext === undefined) {
@@ -110,5 +115,11 @@ export function buildFurqanInstructions(
   return `${SHARED_BOUNDARIES}\n${modeInstructions}${review}`
     .replaceAll('{{PUBLIC_NAME}}', identity.publicName)
     .replaceAll('{{ACTIVATION_COMMAND}}', identity.stockActivationCommand)
-    .replaceAll('{{SABEEN_PROFILE}}', identity.sabeenProfile.trim());
+    .replaceAll('{{SABEEN_PROFILE}}', identity.sabeenProfile.trim())
+    .replaceAll(
+      '{{APPROVED_PREFERENCES}}',
+      identity.approvedPreferences?.length
+        ? identity.approvedPreferences.map((item, index) => `${index + 1}. ${item}`).join('\n')
+        : 'None.',
+    );
 }

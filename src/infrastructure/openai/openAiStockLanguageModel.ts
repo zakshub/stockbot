@@ -8,7 +8,8 @@ export interface OpenAiStockLanguageModelOptions {
   readonly maxOutputTokens: number;
   readonly publicName: string;
   readonly stockActivationCommand: string;
-  readonly sabeenProfile: string;
+  readonly sabeenRuntimeProfile: string;
+  readonly sabeenPrivateProfileProvider: () => string;
 }
 
 export class OpenAiStockLanguageModel extends OpenAiCompatibleLanguageModel {

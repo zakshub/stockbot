@@ -209,3 +209,28 @@ export interface NewProcessedMessage {
   readonly commandText: string;
   readonly receivedAt: string;
 }
+
+export type OwnerPreferenceStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'FORGOTTEN';
+export type OwnerPreferenceSourceKind = 'AUTO' | 'EXPLICIT';
+
+export interface OwnerPreference {
+  readonly id: number;
+  readonly ownerJid: string;
+  readonly normalizedText: string;
+  readonly preferenceText: string;
+  readonly sourceKind: OwnerPreferenceSourceKind;
+  readonly status: OwnerPreferenceStatus;
+  readonly sourceMessageId?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface SaveOwnerPreference {
+  readonly ownerJid: string;
+  readonly normalizedText: string;
+  readonly preferenceText: string;
+  readonly sourceKind: OwnerPreferenceSourceKind;
+  readonly status: 'PENDING' | 'APPROVED';
+  readonly sourceMessageId?: string;
+  readonly now: string;
+}

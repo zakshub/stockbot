@@ -17,7 +17,7 @@ function latestOwnerText(request: StockConversationRequest): string {
 function advisorRequest(request: StockConversationRequest): StockConversationRequest {
   return {
     ownerJid: request.ownerJid,
-    mode: request.mode,
+    mode: request.mode === 'SABEEN' ? 'FURQAN' : request.mode,
     ...(request.mode === 'STOCK'
       ? {
           portfolioContext:

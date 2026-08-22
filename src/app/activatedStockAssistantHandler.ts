@@ -10,6 +10,15 @@ import type { IncomingTextMessage } from '../domain/types.js';
 import type { Clock } from '../shared/clock.js';
 import { toSessionDate, toUtcIso } from '../shared/date.js';
 import { normalizeWhatsAppJid } from '../shared/whatsappIdentity.js';
+import {
+  detectPreferenceCandidate,
+  looksLikeOwnerMemoryCommand,
+  normalizePreferenceText,
+  parseOwnerMemoryCommand,
+  validatePreferenceText,
+  type OwnerMemoryCommand,
+} from '../domain/ownerPreference.js';
+import type { SabeenProfilePort } from '../infrastructure/personality/sabeenProfileStore.js';
 
 const COMMAND_PREFIXES = new Set([
   'help',
@@ -37,6 +46,9 @@ export interface ActivatedStockAssistantHandlerOptions {
   readonly stockActivationCommand?: string;
   readonly publicRepliesEnabled?: boolean;
   readonly publicMaximumMessagesPerMinute?: number;
+  readonly sabeenLearningEnabled?: boolean;
+  readonly sabeenMaximumApprovedPreferences?: number;
+  readonly sabeenProfileStore?: SabeenProfilePort;
 }
 
 function normalizePhrase(text: string): string {
@@ -80,6 +92,7 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       if (this.options.publicRepliesEnabled !== true) return '';
       if (
         phrase.startsWith('init ') ||
+        looksLikeOwnerMemoryCommand(message.text) ||
         phrase === 'deactive stock' ||
         phrase === 'deactivate stock' ||
         looksLikeDeterministicCommand(message.text) ||
@@ -140,6 +153,19 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       this.ownerJid,
       this.nowIso(),
     );
+    if (looksLikeOwnerMemoryCommand(message.text)) {
+      if (state.stockModeActive || state.ownerPersona !== 'SABEEN') {
+        return 'Memory commands sirf Sabeen mode mein available hain. Pehle init sabeen likhein.';
+      }
+      if (this.options.sabeenLearningEnabled !== true) {
+        return 'Sabeen confirmed learning disabled hai.';
+      }
+      const memoryCommand = parseOwnerMemoryCommand(message.text);
+      if (memoryCommand === undefined) {
+        return 'Memory command samajh nahi aayi. Example: remember that concise replies pasand hain';
+      }
+      return this.handleMemoryCommand(memoryCommand, message.messageId);
+    }
     const ownerPublicName = state.stockModeActive || state.ownerPersona === 'FURQAN'
       ? this.publicName
       : 'Sabeen';
@@ -159,6 +185,11 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         state.ownerPersona === 'SABEEN' ? 'SABEEN' : 'FURQAN',
         this.ownerJid,
         ownerPublicName,
+        [],
+        state.ownerPersona === 'SABEEN' && this.options.sabeenLearningEnabled === true
+          ? detectPreferenceCandidate(message.text)
+          : undefined,
+        message.messageId,
       );
     }
 
@@ -206,6 +237,8 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     sessionJid: string,
     activePublicName: string,
     images: readonly ConversationImage[] = [],
+    preferenceCandidate?: string,
+    sourceMessageId?: string,
   ): Promise<string> {
     const languageModel = this.options.languageModel;
     if (languageModel === undefined) {
@@ -232,6 +265,17 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         mode,
         ...(mode === 'STOCK' ? { portfolioContext: this.buildPortfolioContext() } : {}),
         ...(images.length === 0 ? {} : { images }),
+        ...(mode === 'SABEEN'
+          ? {
+              approvedPreferences: this.options.repositories.ownerPreferences
+                .list(
+                  this.ownerJid,
+                  'APPROVED',
+                  this.options.sabeenMaximumApprovedPreferences ?? 100,
+                )
+                .map((item) => item.preferenceText),
+            }
+          : {}),
         history: this.options.repositories.assistantMessages
           .listRecent(sessionJid, this.options.historyLimit)
           .map((entry) => ({ role: entry.role, content: entry.content })),
@@ -240,17 +284,32 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       if (clean === '') {
         throw new Error('Language model returned empty text');
       }
+      let finalResponse = clean;
+      if (mode === 'SABEEN' && preferenceCandidate !== undefined) {
+        const saved = this.options.repositories.ownerPreferences.save({
+          ownerJid: this.ownerJid,
+          normalizedText: normalizePreferenceText(preferenceCandidate),
+          preferenceText: preferenceCandidate,
+          sourceKind: 'AUTO',
+          status: 'PENDING',
+          ...(sourceMessageId === undefined ? {} : { sourceMessageId }),
+          now: this.nowIso(),
+        });
+        if (saved.changed) {
+          finalResponse += `\n\nYe preference permanently yaad rakhun? [Preference ${saved.preference.id}]\nReply: yes remember / no forget`;
+        }
+      }
       this.options.repositories.assistantMessages.add({
         ownerJid: sessionJid,
         role: 'assistant',
-        content: clean,
+        content: finalResponse,
         createdAt: this.nowIso(),
       });
       this.options.repositories.assistantMessages.prune(
         sessionJid,
         this.options.historyLimit,
       );
-      return clean;
+      return finalResponse;
     } catch (error: unknown) {
       console.error(
         `${mode === 'STOCK' ? 'Stock' : 'Normal'} conversation request failed`,
@@ -279,6 +338,86 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       latestCurrentSessionPrices: prices,
       latestCurrentSessionPredictions: predictions,
     });
+  }
+
+  private handleMemoryCommand(command: OwnerMemoryCommand, sourceMessageId?: string): string {
+    const repository = this.options.repositories.ownerPreferences;
+    const now = this.nowIso();
+    if (command.kind === 'REMEMBER') {
+      const preferenceText = validatePreferenceText(command.text);
+      if (preferenceText === undefined) {
+        return 'Preference empty, 240 characters se zyada, ya sensitive lag rahi hai. Password, key, OTP, token, card number ya URL memory mein save nahi hoga.';
+      }
+      const normalizedText = normalizePreferenceText(preferenceText);
+      const existing = repository.findByNormalizedText(this.ownerJid, normalizedText);
+      if (existing?.status !== 'APPROVED' && this.approvedPreferenceLimitReached()) {
+        return `Approved memory limit ${this.options.sabeenMaximumApprovedPreferences ?? 100} hai. Pehle forget preference <id> use karein.`;
+      }
+      const saved = repository.save({
+        ownerJid: this.ownerJid,
+        normalizedText,
+        preferenceText,
+        sourceKind: 'EXPLICIT',
+        status: 'APPROVED',
+        ...(sourceMessageId === undefined ? {} : { sourceMessageId }),
+        now,
+      });
+      this.syncApprovedPreferences();
+      return saved.changed
+        ? `Yaad rakh liya. [Preference ${saved.preference.id}]`
+        : `Ye pehle se yaad hai. [Preference ${saved.preference.id}]`;
+    }
+    if (command.kind === 'LIST_APPROVED' || command.kind === 'LIST_PENDING') {
+      const status = command.kind === 'LIST_APPROVED' ? 'APPROVED' : 'PENDING';
+      const entries = repository.list(
+        this.ownerJid,
+        status,
+        this.options.sabeenMaximumApprovedPreferences ?? 100,
+      );
+      if (entries.length === 0) {
+        return status === 'APPROVED' ? 'Abhi koi confirmed preference yaad nahi hai.' : 'Koi pending preference nahi hai.';
+      }
+      return `${status === 'APPROVED' ? 'Confirmed memory' : 'Pending preferences'}:\n${entries
+        .map((item) => `${item.id}. ${item.preferenceText}`)
+        .join('\n')}`;
+    }
+    const target = command.kind === 'APPROVE_LATEST' || command.kind === 'REJECT_LATEST'
+      ? repository.latestPending(this.ownerJid)
+      : repository.find(this.ownerJid, command.id);
+    if (target === undefined) return 'Matching preference nahi mili.';
+    const nextStatus = command.kind === 'APPROVE_LATEST' || command.kind === 'APPROVE_ID'
+      ? 'APPROVED'
+      : command.kind === 'FORGET_ID'
+        ? 'FORGOTTEN'
+        : 'REJECTED';
+    if (nextStatus === 'APPROVED' && target.status !== 'APPROVED' && this.approvedPreferenceLimitReached()) {
+      return `Approved memory limit ${this.options.sabeenMaximumApprovedPreferences ?? 100} hai. Pehle forget preference <id> use karein.`;
+    }
+    const updated = repository.setStatus(this.ownerJid, target.id, nextStatus, now);
+    if (updated === undefined) return 'Preference update nahi ho saki.';
+    this.syncApprovedPreferences();
+    return nextStatus === 'APPROVED'
+      ? `Theek, permanently yaad rakh liya. [Preference ${updated.id}]`
+      : nextStatus === 'FORGOTTEN'
+        ? `Bhool gayi. [Preference ${updated.id}]`
+        : `Theek, is preference ko save nahi karungi. [Preference ${updated.id}]`;
+  }
+
+  private syncApprovedPreferences(): void {
+    const store = this.options.sabeenProfileStore;
+    if (store === undefined) throw new Error('Sabeen profile store is not configured');
+    store.syncApproved(
+      this.options.repositories.ownerPreferences.list(
+        this.ownerJid,
+        'APPROVED',
+        this.options.sabeenMaximumApprovedPreferences ?? 100,
+      ),
+    );
+  }
+
+  private approvedPreferenceLimitReached(): boolean {
+    const limit = this.options.sabeenMaximumApprovedPreferences ?? 100;
+    return this.options.repositories.ownerPreferences.counts(this.ownerJid).APPROVED >= limit;
   }
 
   private allowPublicModelRequest(senderJid: string): boolean {

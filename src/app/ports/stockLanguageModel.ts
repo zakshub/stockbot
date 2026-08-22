@@ -17,6 +17,7 @@ export interface StockConversationRequest {
   readonly history: readonly StockConversationTurn[];
   readonly images?: readonly ConversationImage[];
   readonly reviewerNotes?: string;
+  readonly approvedPreferences?: readonly string[];
 }
 
 export interface StockLanguageModel {

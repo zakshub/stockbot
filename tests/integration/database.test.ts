@@ -96,6 +96,7 @@ describe('SQLite database infrastructure', () => {
       'assistant_state',
       'cash_state',
       'market_snapshots',
+      'owner_preferences',
       'portfolio_holdings',
       'prediction_reviews',
       'predictions',
@@ -111,6 +112,7 @@ describe('SQLite database infrastructure', () => {
       { version: 2, name: 'prediction_reasoning_integrity' },
       { version: 3, name: 'baileys_openai_runtime' },
       { version: 4, name: 'owner_persona_mode' },
+      { version: 5, name: 'confirmed_owner_preferences' },
     ]);
     expect(database.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(database.pragma('busy_timeout', { simple: true })).toBe(5_000);
@@ -130,6 +132,45 @@ describe('SQLite database infrastructure', () => {
         'idx_stock_snapshots_symbol_type_session',
       ]),
     );
+  });
+
+  it('persists an auditable confirmed-preference lifecycle with deduplication', () => {
+    const databaseContext = openMemory();
+    const ownerJid = '923007654321@s.whatsapp.net';
+    const first = databaseContext.ownerPreferences.save({
+      ownerJid,
+      normalizedText: 'concise replies pasand hain',
+      preferenceText: 'Concise replies pasand hain',
+      sourceKind: 'AUTO',
+      status: 'PENDING',
+      now: SEED_TIME,
+    });
+    expect(first.changed).toBe(true);
+    expect(databaseContext.ownerPreferences.latestPending(ownerJid)?.id).toBe(first.preference.id);
+    expect(databaseContext.ownerPreferences.save({
+      ownerJid,
+      normalizedText: 'concise replies pasand hain',
+      preferenceText: 'Concise replies pasand hain',
+      sourceKind: 'AUTO',
+      status: 'PENDING',
+      now: SEED_TIME,
+    }).changed).toBe(false);
+    expect(databaseContext.ownerPreferences.setStatus(
+      ownerJid,
+      first.preference.id,
+      'APPROVED',
+      '2026-08-21T09:01:00.000Z',
+    )?.status).toBe('APPROVED');
+    expect(databaseContext.ownerPreferences.list(ownerJid, 'APPROVED', 10)).toHaveLength(1);
+    expect(databaseContext.ownerPreferences.setStatus(
+      ownerJid,
+      first.preference.id,
+      'FORGOTTEN',
+      '2026-08-21T09:02:00.000Z',
+    )?.status).toBe('FORGOTTEN');
+    expect(databaseContext.ownerPreferences.counts(ownerJid)).toEqual({
+      PENDING: 0, APPROVED: 0, REJECTED: 0, FORGOTTEN: 1,
+    });
   });
 
   it('persists activation, bounded conversation history, and durable message receipts', () => {

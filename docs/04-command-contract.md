@@ -36,6 +36,22 @@ The legacy phrase `active stock` does not activate the mode.
 Owner-only transport command. Deactivates stock mode and clears stored free-form
 conversation history. It does not modify the portfolio or prediction audit records.
 
+### Sabeen memory commands
+
+Owner-only, non-stock transport commands:
+
+- `remember that <preference>`
+- `yes remember`
+- `no forget`
+- `what do you remember about me`
+- `show pending preferences`
+- `approve preference <id>`
+- `reject preference <id>`
+- `forget preference <id>`
+
+Preference text is normalized, length/secret checked, stored in SQLite, and mirrored to the
+private Sabeen source only after approval. Public senders cannot invoke these commands.
+
 ### `help`
 
 Returns the supported command list and states that estimates are uncertain and no trade

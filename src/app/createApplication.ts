@@ -13,6 +13,7 @@ import { RoutedLanguageModel } from '../infrastructure/ai/routedLanguageModel.js
 import { FfmpegVideoPreprocessor } from '../infrastructure/media/ffmpegVideoPreprocessor.js';
 import { FurqanWhatsAppHandler } from './furqanWhatsAppHandler.js';
 import { phoneNumberToJid } from '../shared/whatsappIdentity.js';
+import { SabeenProfileStore } from '../infrastructure/personality/sabeenProfileStore.js';
 
 export interface SignalBotApplication {
   readonly handler: TextMessageHandler;
@@ -34,10 +35,23 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     throw new Error('At least one WhatsApp owner number must be configured');
   }
   const ownerJid = phoneNumberToJid(primaryOwner);
-  const sabeenProfile = readFileSync(config.sabeenPersonalityPath, 'utf8').trim();
-  if (sabeenProfile === '') {
+  const sabeenRuntimeProfile = readFileSync(config.sabeenPersonalityPath, 'utf8').trim();
+  if (sabeenRuntimeProfile === '') {
     database.close();
     throw new Error('Sabeen personality profile is empty');
+  }
+  const sabeenProfileStore = new SabeenProfileStore(config.sabeenPrivateSourcePath);
+  try {
+    sabeenProfileStore.syncApproved(
+      database.ownerPreferences.list(
+        ownerJid,
+        'APPROVED',
+        config.sabeenMaximumApprovedPreferences,
+      ),
+    );
+  } catch (error) {
+    database.close();
+    throw error;
   }
   const openAiLanguageModel =
     config.openAiApiKey === undefined
@@ -49,7 +63,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           maxOutputTokens: config.openAiMaxOutputTokens,
           publicName: config.assistantPublicName,
           stockActivationCommand: config.stockActivationCommand,
-          sabeenProfile,
+          sabeenRuntimeProfile,
+          sabeenPrivateProfileProvider: () => sabeenProfileStore.readCurrentProfile(),
         });
   const grokLanguageModel =
     config.xAiApiKey === undefined
@@ -61,7 +76,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           maxOutputTokens: config.openAiMaxOutputTokens,
           publicName: config.assistantPublicName,
           stockActivationCommand: config.stockActivationCommand,
-          sabeenProfile,
+          sabeenRuntimeProfile,
+          sabeenPrivateProfileProvider: () => sabeenProfileStore.readCurrentProfile(),
         });
   const languageModel =
     openAiLanguageModel === undefined && grokLanguageModel === undefined
@@ -82,6 +98,9 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     stockActivationCommand: config.stockActivationCommand,
     publicRepliesEnabled: config.whatsappPublicRepliesEnabled,
     publicMaximumMessagesPerMinute: config.whatsappPublicMaximumMessagesPerMinute,
+    sabeenLearningEnabled: config.sabeenLearningEnabled,
+    sabeenMaximumApprovedPreferences: config.sabeenMaximumApprovedPreferences,
+    sabeenProfileStore,
   });
   const openAiMediaService =
     config.openAiApiKey === undefined

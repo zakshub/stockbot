@@ -53,6 +53,8 @@ describe('RoutedLanguageModel', () => {
     expect(await router.respond(request('SABEEN', 'is plan ko double check karo'))).toBe('grok-final');
     expect(grokRequests).toHaveLength(1);
     expect(openAiRequests).toHaveLength(1);
+    expect(openAiRequests[0]?.mode).toBe('FURQAN');
+    expect(openAiRequests[0]?.approvedPreferences).toBeUndefined();
     expect(grokRequests[0]?.reviewerNotes).toBe('openai-review');
 
     expect(await router.respond(request('STOCK', 'EFERT ko double check karo'))).toBe('openai-review');

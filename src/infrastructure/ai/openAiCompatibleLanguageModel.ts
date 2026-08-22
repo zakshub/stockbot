@@ -16,7 +16,8 @@ export interface OpenAiCompatibleLanguageModelOptions {
   readonly baseUrl?: string;
   readonly publicName: string;
   readonly stockActivationCommand: string;
-  readonly sabeenProfile: string;
+  readonly sabeenRuntimeProfile: string;
+  readonly sabeenPrivateProfileProvider: () => string;
 }
 
 function buildInput(request: StockConversationRequest): ResponseInput {
@@ -45,6 +46,16 @@ function buildInput(request: StockConversationRequest): ResponseInput {
   });
 }
 
+export function resolvePersonaProfile(
+  mode: StockConversationRequest['mode'],
+  runtimeProfile: string,
+  privateProfileProvider: () => string,
+): string {
+  return mode === 'SABEEN'
+    ? `${runtimeProfile}\n\nPRIVATE OWNER PERSONALITY SOURCE:\n${privateProfileProvider()}`
+    : runtimeProfile;
+}
+
 export class OpenAiCompatibleLanguageModel implements StockLanguageModel {
   private readonly client: OpenAI;
 
@@ -57,6 +68,11 @@ export class OpenAiCompatibleLanguageModel implements StockLanguageModel {
   }
 
   public async respond(request: StockConversationRequest): Promise<string> {
+    const sabeenProfile = resolvePersonaProfile(
+      request.mode,
+      this.options.sabeenRuntimeProfile,
+      this.options.sabeenPrivateProfileProvider,
+    );
     const shared = {
       model: this.options.model,
       instructions: buildFurqanInstructions(
@@ -66,7 +82,8 @@ export class OpenAiCompatibleLanguageModel implements StockLanguageModel {
         {
           publicName: this.options.publicName,
           stockActivationCommand: this.options.stockActivationCommand,
-          sabeenProfile: this.options.sabeenProfile,
+          sabeenProfile,
+          approvedPreferences: request.approvedPreferences ?? [],
         },
       ),
       input: buildInput(request),

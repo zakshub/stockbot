@@ -29,9 +29,12 @@ stock activation.
 
 ## Sabeen persona
 
-Sabeen is an owner-only conversational roleplay persona derived from
-`docs/personality/owner/sabeen.txt`. Runtime instructions use the reviewed compact profile
-in `docs/personality/owner/runtime-profile.md`; the full source is not sent on every API call.
+Sabeen is an owner-only conversational roleplay persona derived from the private
+`docs/personality/owner/sabeen.txt`. When confirmed learning is enabled, every Sabeen request
+reloads and sends the full private source plus approved SQLite preferences. The reviewed compact
+`docs/personality/owner/runtime-profile.md` remains a public safety-oriented baseline. Full
+learning rules and the resulting xAI privacy/token tradeoff are in
+`16-sabeen-confirmed-learning-contract.md`.
 
 - Public name: **Sabeen**.
 - Voice: Pakistani Punjabi woman in her mid-twenties, nerdy, direct, psychologically
@@ -93,3 +96,4 @@ rate limits and retention expiry before advertising the number publicly.
 7. Public media is rejected before download or model use.
 8. Sender histories remain isolated.
 9. Disabling public replies restores silent non-owner behavior.
+10. Sabeen preference learning follows the confirmation, audit, and private-source contract.

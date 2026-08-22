@@ -28,6 +28,9 @@ describe('loadConfig', () => {
       normalConversationProvider: 'XAI',
       stockConversationProvider: 'OPENAI',
       ownerDefaultPersona: 'SABEEN',
+      sabeenLearningEnabled: true,
+      sabeenLearningRequiresConfirmation: true,
+      sabeenMaximumApprovedPreferences: 100,
       mediaImageMaximumBytes: 10_485_760,
       mediaAudioMaximumBytes: 20_971_520,
       mediaVideoMaximumBytes: 41_943_040,
@@ -50,6 +53,8 @@ describe('loadConfig', () => {
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_REPLIES_ENABLED: 'yes' }, 'WHATSAPP_PUBLIC_REPLIES_ENABLED'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE: '61' }, 'WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, OWNER_DEFAULT_PERSONA: 'FURQAN' }, 'OWNER_DEFAULT_PERSONA'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, SABEEN_LEARNING_REQUIRES_CONFIRMATION: 'false' }, 'SABEEN_LEARNING_REQUIRES_CONFIRMATION'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, SABEEN_MAX_APPROVED_PREFERENCES: '501' }, 'SABEEN_MAX_APPROVED_PREFERENCES'],
   ] as const)('rejects invalid environment bounds: %o', (environment, field) => {
     expect(() => loadConfig(environment)).toThrow(ConfigurationError);
     expect(() => loadConfig(environment)).toThrow(field);
