@@ -1,5 +1,8 @@
+import { config as loadDotEnv } from 'dotenv';
 import { loadConfig } from '../config/config.js';
 import { createDatabaseContext } from '../database/index.js';
+
+loadDotEnv({ quiet: true });
 
 function main(): void {
   const config = loadConfig();
