@@ -1,5 +1,9 @@
 import { parseCommand } from './commands/index.js';
-import type { ConversationMode, StockLanguageModel } from './ports/stockLanguageModel.js';
+import type {
+  ConversationImage,
+  ConversationMode,
+  StockLanguageModel,
+} from './ports/stockLanguageModel.js';
 import type { TextMessageHandler } from './ports/textMessageHandler.js';
 import type { Repositories } from '../domain/repositories/repositories.js';
 import type { IncomingTextMessage } from '../domain/types.js';
@@ -100,7 +104,30 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     return this.respondConversationally(message.text, 'STOCK');
   }
 
-  private async respondConversationally(text: string, mode: ConversationMode): Promise<string> {
+  public async handleMediaConversation(
+    message: IncomingTextMessage,
+    conversationText: string,
+    images: readonly ConversationImage[] = [],
+  ): Promise<string> {
+    if (normalizeWhatsAppJid(message.senderId) !== this.ownerJid) {
+      return '';
+    }
+    const state = this.options.repositories.assistantState.getOrCreate(
+      this.ownerJid,
+      this.nowIso(),
+    );
+    return this.respondConversationally(
+      conversationText,
+      state.stockModeActive ? 'STOCK' : 'NORMAL',
+      images,
+    );
+  }
+
+  private async respondConversationally(
+    text: string,
+    mode: ConversationMode,
+    images: readonly ConversationImage[] = [],
+  ): Promise<string> {
     const languageModel = this.options.languageModel;
     if (languageModel === undefined) {
       return mode === 'STOCK'
@@ -125,6 +152,7 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         ownerJid: this.ownerJid,
         mode,
         ...(mode === 'STOCK' ? { portfolioContext: this.buildPortfolioContext() } : {}),
+        ...(images.length === 0 ? {} : { images }),
         history: this.options.repositories.assistantMessages
           .listRecent(this.ownerJid, this.options.historyLimit)
           .map((entry) => ({ role: entry.role, content: entry.content })),

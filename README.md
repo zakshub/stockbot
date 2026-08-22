@@ -3,9 +3,10 @@
 `psx-signalbot` is a strict TypeScript/Node.js single-owner PSX portfolio assistant named
 **Furqan**. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
 portfolio/buy/sell tables, records transparent heuristic direction estimates, and
-reviews them against manually recorded closes. Normal owner chat uses Furqan's reviewed
-conversational personality. After the owner sends `active stock`, isolated stock-guru mode
-uses the OpenAI Responses API with bounded local context.
+reviews them against manually recorded closes. Normal owner chat uses Grok with Furqan's
+reviewed personality contract. After the owner sends `active stock`, isolated stock-guru
+mode uses the OpenAI Responses API with bounded local context. Owner voice notes, JPEG/PNG
+images, short videos, and explicit image-generation prompts are supported.
 
 It does not include a mobile app, a broker connection, order placement, or automated
 trade execution. Its score-derived probability is not a calibrated forecast. Market
@@ -20,9 +21,11 @@ The complete implementation contracts are in [docs/README.md](docs/README.md).
 - A supported C/C++ build toolchain only if npm cannot obtain a prebuilt
   `better-sqlite3` binary for your Node.js/platform combination
 - PM2 only for the optional production process workflow
+- FFmpeg on `PATH` for incoming video analysis
 - A dedicated WhatsApp account, configured only in the local `.env`, able to scan a Linked Devices QR
 - The sole owner WhatsApp number, configured only in the local `.env`
 - An OpenAI API key with billing/usage limits configured for free-form conversation
+- An xAI API key for Grok normal conversation (OpenAI is the fallback when it is absent)
 
 ## Install and configure
 
@@ -33,7 +36,8 @@ npm ci
 Copy-Item .env.example .env
 ```
 
-Edit the new `.env` and set `FURQAN_OPENAI_API_KEY`. The `.env` file and WhatsApp auth directory
+Edit the new `.env` and set `FURQAN_OPENAI_API_KEY` and `FURQAN_XAI_API_KEY`. Never paste either
+key into WhatsApp, Git, screenshots, or this chat. The `.env` file and WhatsApp auth directory
 are Git-ignored and must remain private.
 
 Defaults:
@@ -51,9 +55,20 @@ Defaults:
 | `WHATSAPP_AUTH_DIR` | `./data/whatsapp-auth` | persistent secret linked-device state |
 | `WHATSAPP_RECONNECT_MAX_MS` | `60000` | reconnect delay ceiling |
 | `FURQAN_OPENAI_API_KEY` | none | dedicated project secret for natural stock conversation |
+| `FURQAN_XAI_API_KEY` | none | xAI secret for normal Grok conversation |
 | `OPENAI_MODEL` | `gpt-5.4-mini` | configurable Responses API model |
 | `OPENAI_TIMEOUT_MS` | `30000` | model request timeout |
 | `OPENAI_MAX_OUTPUT_TOKENS` | `800` | model response ceiling |
+| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-transcribe` | voice/audio transcription model |
+| `OPENAI_IMAGE_MODEL` | `gpt-image-2` | generated-image model |
+| `XAI_MODEL` | `grok-4.6` | normal-conversation Responses API model |
+| `XAI_TIMEOUT_MS` | `30000` | xAI request timeout |
+| `MEDIA_IMAGE_MAX_BYTES` | `10485760` | authorized JPEG/PNG input limit |
+| `MEDIA_AUDIO_MAX_BYTES` | `20971520` | authorized voice/audio input limit |
+| `MEDIA_VIDEO_MAX_BYTES` | `41943040` | authorized video input limit |
+| `FFMPEG_PATH` | `ffmpeg` | FFmpeg executable for video decomposition |
+| `VIDEO_MAX_FRAMES` | `12` | maximum sampled frames per video |
+| `VIDEO_FRAME_INTERVAL_SECONDS` | `10` | video frame sampling interval |
 | `ASSISTANT_HISTORY_LIMIT` | `20` | bounded local conversation turns |
 
 Validate the effective configuration without printing secrets:
@@ -152,8 +167,21 @@ active stock
 portfolio
 ```
 
-Every other number, groups, statuses, broadcasts, media, and messages sent by the bot
-account itself receive no reply.
+Every other number, groups, statuses, broadcasts, and messages sent by the bot account
+itself receive no reply. Their media is not downloaded.
+
+Multimodal owner tests:
+
+1. Send a short voice note; expect a text reply based on its transcript.
+2. Send a JPEG/PNG screenshot with a question in its caption; expect a text explanation.
+3. Send `pic banao rainy Karachi at night`; expect one generated image.
+4. Send a short MP4 with a caption; expect a text response explicitly based on sampled
+   frames and extracted audio, not a claim of frame-perfect video inspection.
+5. Send `double check` or `mashwara` inside a free-form question; expect one bounded
+   second-provider review before the mode's primary provider answers.
+
+Voice transcripts do not execute deterministic state-changing commands. Send portfolio,
+cash, price, and other commands as text so transcription uncertainty cannot alter state.
 
 ## HTTP health adapter
 
@@ -195,6 +223,8 @@ review today
 Important semantics:
 
 - Normal owner conversation is available before activation when the OpenAI key is configured.
+- Grok is primary for normal conversation when the xAI key is configured. OpenAI remains
+  primary for active-stock conversation and handles transcription/image generation.
 - `active stock` is an owner-only persistent specialist-mode gate. Every activation or
   deactivation clears conversational history so normal and stock contexts do not mix.
 - `cash` and `buying power` are independent user-reported state.
@@ -291,11 +321,16 @@ file during active WAL writes can produce an inconsistent backup.
 - Baileys is unofficial and may break, log out, or face account restrictions when
   WhatsApp Web changes. No usage pattern is represented as ban-proof.
 - Free-form responses depend on the configured OpenAI API key, account quota, model
-  availability, and network; deterministic commands remain local.
+  availability, and network. Normal Grok responses also depend on xAI availability.
+  Deterministic commands remain local.
+- Video understanding samples frames and transcribes available audio through local FFmpeg;
+  it can miss events between samples and is unavailable when FFmpeg is missing.
+- Generated images are delivered directly and not retained for automatic retry.
 - No mobile app and no broker/order integration.
 
 Review the methodology and safety details in
 [docs/05-engine-methodology.md](docs/05-engine-methodology.md) and
 [docs/08-operations-and-security.md](docs/08-operations-and-security.md) before use. Follow
 [docs/13-vps-24x7-deployment-runbook.md](docs/13-vps-24x7-deployment-runbook.md) for the
-production VPS handoff.
+production VPS handoff. Multimodal/provider behavior is fixed in
+[docs/14-multimodal-and-dual-model-contract.md](docs/14-multimodal-and-dual-model-contract.md).

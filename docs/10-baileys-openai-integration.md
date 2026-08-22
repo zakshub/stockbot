@@ -43,7 +43,8 @@ live data that was not supplied, or completed trade execution.
 - While stock mode is inactive, ordinary owner text uses Furqan's normal personality. Stock
   questions and deterministic stock commands receive one short activation instruction.
 - While active, deterministic commands keep using the existing parser and engines.
-  Free-form stock conversation is routed to the OpenAI Responses API.
+  Free-form stock conversation is routed to the OpenAI Responses API. Normal conversation
+  uses Grok when configured and otherwise falls back to OpenAI.
 - Text that starts like a documented deterministic command but is malformed is returned
   to the deterministic parser for precise syntax guidance; it is not sent to the model.
 
@@ -53,15 +54,15 @@ live data that was not supplied, or completed trade execution.
 owner WhatsApp
   -> WhatsApp network
   -> Baileys WebSocket linked to the dedicated bot account
-  -> new direct-text event filter
+  -> new direct text/media event filter
   -> LID/phone alternate resolution
   -> normalized owner allowlist
   -> durable message receipt claim
   -> activation/domain router
-       -> normal conversation -> OpenAI Responses API normal-mode prompt
+       -> normal conversation -> Grok Responses API (OpenAI fallback)
        -> active deterministic command -> engines/repositories/formatters
        -> active free-form stock chat -> OpenAI Responses API stock-mode prompt
-  -> persist response before network send
+  -> persist text response before network send; generated images are direct-send only
   -> Baileys sendMessage to the same owner JID
   -> mark receipt SENT
 ```
@@ -91,19 +92,21 @@ explicit local tests. The console adapter remains a deterministic command diagno
 
 ## Inbound filtering and extraction
 
-The MVP accepts only a non-empty direct text message whose canonical phone JID is in the
-allowlist. For a direct `@lid` chat, the canonical sender is the Baileys-provided
+The adapter accepts direct text plus authorized audio, JPEG/PNG image, and video messages
+whose canonical phone JID is in the allowlist. Authorization occurs before any media
+download. For a direct `@lid` chat, the canonical sender is the Baileys-provided
 `remoteJidAlt` or `participantAlt` phone JID. A LID message without a verified phone
 alternate is ignored. The adapter also ignores:
 
 - `fromMe` messages;
 - `status@broadcast`, broadcast lists, groups, and newsletters;
 - history/appends that are not new notification events;
-- media, calls, reactions, protocol messages, and empty payloads;
+- unsupported media, calls, reactions, protocol messages, and empty payloads;
 - messages without a stable WhatsApp message id.
 
-Ephemeral/view-once wrappers may be unwrapped only when they contain an ordinary text
-message. Media captions are not treated as commands in this release.
+Ephemeral/view-once wrappers may contain supported text/media when Baileys exposes it.
+Media captions are analysis questions, not deterministic state-changing commands. Full
+limits and provider behavior are specified in `14-multimodal-and-dual-model-contract.md`.
 
 ## Durable delivery semantics
 
@@ -116,6 +119,9 @@ and WhatsApp message id. Processing follows this order:
 4. Persist the generated response as `RESPONSE_READY` before sending it.
 5. Send the stored response to the owner.
 6. Mark it `SENT` only after Baileys confirms the send call.
+
+Generated images are not persisted in SQLite. They are sent once and a send failure is
+marked failed; the owner must request the image again.
 
 If sending fails after step 4, reconnect/startup resends the stored response without
 executing the command again. A process crash after claim but before response persistence
@@ -138,6 +144,15 @@ command. That rare case requires operator inspection rather than risking duplica
 - Output length, history length, request timeout, and concurrent owner requests are
   bounded. API errors produce a short safe owner-facing failure without leaking keys or
   provider details.
+
+## xAI conversation contract
+
+- `FURQAN_XAI_API_KEY` is environment-only and never logged or persisted.
+- Normal conversation uses the configured Grok model through xAI's Responses-compatible
+  endpoint. Stock mode does not silently fall back from OpenAI to Grok.
+- The same Furqan truthfulness/personality boundaries apply to both providers.
+- A second provider is consulted only on an explicit double-check/second-opinion intention;
+  it supplies one compact advisory and never starts an iterative model loop.
 
 ## Internal tables
 
@@ -168,7 +183,8 @@ and make no claim that any usage pattern is ban-proof.
    without requiring a new QR when credentials remain valid.
 7. A direct owner message delivered with an `@lid` primary JID and matching phone-number
    alternate passes the allowlist; the same LID without a phone alternate is ignored.
-8. Groups/status/media/from-self events never reach the application handler.
+8. Groups/status/unsupported-media/from-self events never reach the application handler;
+   unauthorized supported media is rejected before download.
 9. A logged-out session stops and asks for deliberate re-pairing.
 10. Tests use fake sockets and a fake language model; CI requires neither WhatsApp nor an
    dedicated OpenAI API key.

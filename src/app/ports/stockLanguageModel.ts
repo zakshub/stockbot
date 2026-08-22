@@ -3,6 +3,11 @@ export interface StockConversationTurn {
   readonly content: string;
 }
 
+export interface ConversationImage {
+  readonly data: Uint8Array;
+  readonly mimeType: 'image/jpeg' | 'image/png';
+}
+
 export type ConversationMode = 'NORMAL' | 'STOCK';
 
 export interface StockConversationRequest {
@@ -10,6 +15,8 @@ export interface StockConversationRequest {
   readonly mode: ConversationMode;
   readonly portfolioContext?: string;
   readonly history: readonly StockConversationTurn[];
+  readonly images?: readonly ConversationImage[];
+  readonly reviewerNotes?: string;
 }
 
 export interface StockLanguageModel {

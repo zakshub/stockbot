@@ -27,12 +27,22 @@ class FakeEvents implements EventPort {
 class FakeSocket implements SocketPort {
   public readonly ev = new FakeEvents();
   public readonly sent: { jid: string; text: string }[] = [];
+  public readonly sentImages: { jid: string; caption: string; bytes: number }[] = [];
   public ended = false;
 
   public constructor(public readonly user: { readonly id: string }) {}
 
-  public async sendMessage(jid: string, content: { readonly text: string }): Promise<unknown> {
-    this.sent.push({ jid, text: content.text });
+  public async sendMessage(
+    jid: string,
+    content:
+      | { readonly text: string }
+      | { readonly image: Uint8Array; readonly caption: string },
+  ): Promise<unknown> {
+    if ('text' in content) {
+      this.sent.push({ jid, text: content.text });
+    } else {
+      this.sentImages.push({ jid, caption: content.caption, bytes: content.image.byteLength });
+    }
     return {};
   }
 
@@ -97,9 +107,57 @@ describe('BaileysWhatsAppAdapter', () => {
     expect(
       extractInboundMessage({
         key: { remoteJid: '923007654321@s.whatsapp.net', id: 'd', fromMe: false },
-        message: { imageMessage: { caption: 'portfolio' } },
+        message: { imageMessage: { caption: 'what is this?', mimetype: 'image/png' } },
       }),
-    ).toBeUndefined();
+    ).toMatchObject({
+      messageId: 'd',
+      senderJid: '923007654321@s.whatsapp.net',
+      text: 'what is this?',
+      media: { kind: 'IMAGE', mimeType: 'image/png' },
+    });
+  });
+
+  it('downloads media only after owner authorization', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
+    let downloads = 0;
+    adapter = new BaileysWhatsAppAdapter(
+      { async handle() { return 'image understood'; } },
+      database.processedMessages,
+      {
+        authDirectory: 'unused',
+        expectedBotNumber: '03001234567',
+        allowedNumbers: ['03007654321'],
+        reconnectMaximumMs: 60_000,
+        socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+        mediaDownloader: async () => {
+          downloads += 1;
+          return Buffer.from('image');
+        },
+      },
+    );
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: { remoteJid: '923001111111@s.whatsapp.net', id: 'bad-media', fromMe: false },
+          message: { imageMessage: { mimetype: 'image/jpeg' } },
+        },
+        {
+          key: { remoteJid: '923007654321@s.whatsapp.net', id: 'owner-media', fromMe: false },
+          message: { imageMessage: { mimetype: 'image/jpeg' } },
+        },
+      ],
+    });
+    await settle();
+
+    expect(downloads).toBe(1);
+    expect(socket.sent).toEqual([
+      { jid: '923007654321@s.whatsapp.net', text: 'image understood' },
+    ]);
+    expect(database.processedMessages.find('923001111111@s.whatsapp.net:bad-media')).toBeUndefined();
   });
 
   it('replies only to the owner and executes a duplicate event once', async () => {
@@ -173,5 +231,41 @@ describe('BaileysWhatsAppAdapter', () => {
     await adapter.start();
     socket.ev.emit('connection.update', { connection: 'open' });
     expect(socket.ended).toBe(true);
+  });
+
+  it('sends a generated image once and records delivery without retaining image bytes', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
+    adapter = new BaileysWhatsAppAdapter(
+      {
+        async handle() {
+          return { kind: 'IMAGE', data: Buffer.from('binary-image'), caption: 'done' };
+        },
+      },
+      database.processedMessages,
+      {
+        authDirectory: 'unused',
+        expectedBotNumber: '03001234567',
+        allowedNumbers: ['03007654321'],
+        reconnectMaximumMs: 60_000,
+        socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+      },
+    );
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [inbound('923007654321@s.whatsapp.net', 'generated-1', 'image a tree')],
+    });
+    await settle();
+
+    expect(socket.sentImages).toEqual([
+      { jid: '923007654321@s.whatsapp.net', caption: 'done', bytes: 12 },
+    ]);
+    const receipt = database.processedMessages.find(
+      '923007654321@s.whatsapp.net:generated-1',
+    );
+    expect(receipt?.status).toBe('SENT');
+    expect(receipt?.responseText).not.toContain('binary-image');
   });
 });

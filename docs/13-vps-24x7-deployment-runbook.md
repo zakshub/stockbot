@@ -12,7 +12,7 @@ so the primary mobile does not need a continuous connection after pairing.
 This does **not** mean the service works without all connectivity:
 
 - the VPS must remain powered on and have outbound internet access;
-- WhatsApp, DNS, and OpenAI must be reachable from the VPS;
+- WhatsApp, DNS, OpenAI, and xAI must be reachable from the VPS for all AI features;
 - the phone account must remain registered and the linked session must remain valid;
 - a WhatsApp logout, account restriction, or protocol change can still require repair;
 - natural conversation needs the OpenAI API; deterministic stock commands need only the
@@ -29,16 +29,17 @@ Do not send these in a public issue, commit, screenshot, or chat log:
 2. A sudo-capable SSH username and SSH key (password login is not preferred).
 3. Ubuntu 24.04 LTS or another supported Linux distribution.
 4. The bot and owner phone numbers for the VPS `.env`.
-5. A dedicated OpenAI API key with a project budget/rate limit.
-6. Phone access to scan one fresh Linked Devices QR.
+5. Dedicated OpenAI and xAI API keys with project budgets/rate limits.
+6. FFmpeg installed for incoming video analysis.
+7. Phone access to scan one fresh Linked Devices QR.
 
-Recommended minimum for this single-owner MVP: 1 vCPU, 1 GB RAM, 10 GB persistent disk,
+Recommended minimum for this multimodal single-owner MVP: 1 vCPU, 2 GB RAM, 10 GB persistent disk,
 and a provider with reliable outbound HTTPS/WebSocket connectivity. SQLite and WhatsApp
 auth must live on persistent storage, not an ephemeral filesystem.
 
 ## 1. Prepare the host
 
-Install OS security updates, Git, CA certificates, and a compiler toolchain. Install a
+Install OS security updates, Git, CA certificates, FFmpeg, and a compiler toolchain. Install a
 currently supported LTS release of Node.js; Node.js 24 LTS is the production recommendation
 for this runbook. Verify before continuing:
 
@@ -46,6 +47,7 @@ for this runbook. Verify before continuing:
 node --version
 npm --version
 git --version
+ffmpeg -version
 ```
 
 `node --version` must show v22 or newer. Do not use Node 20: it is end-of-life as of this
@@ -103,6 +105,7 @@ WHATSAPP_BOT_NUMBER=<bot-number-in-international-digits>
 WHATSAPP_ALLOWED_NUMBERS=<owner-number-in-international-digits>
 WHATSAPP_AUTH_DIR=/var/lib/psx-signalbot/whatsapp-auth
 FURQAN_OPENAI_API_KEY=<dedicated-project-key>
+FURQAN_XAI_API_KEY=<dedicated-xai-key>
 ```
 
 Keep exactly one owner number unless a later explicit security change approves another.
@@ -221,7 +224,12 @@ Expected:
 3. `portfolio` returns the seven locally stored holdings.
 4. The free-form question stays inside PSX, labels local/missing data, and uses no guarantee.
 5. Deactivation returns to normal mode and clears the prior mode history.
-6. Any unapproved number, group, status, media message, or bot-sent message receives no reply.
+6. A short voice note receives a text response based on transcription.
+7. A JPEG/PNG screenshot with a caption receives a visual explanation.
+8. `pic banao rainy Karachi at night` returns one image.
+9. A short MP4 receives a response labeled as sampled-frame/audio analysis.
+10. Any unapproved number, group, status, or bot-sent message receives no reply and its
+    media is not downloaded.
 
 Then switch the primary phone to airplane mode for a short controlled test. The linked VPS
 session should continue because companion devices connect independently. Turn the phone back
@@ -262,7 +270,7 @@ verify health. Test restoration separately.
 If a secret appears in logs or a screenshot:
 
 1. Stop the process.
-2. Revoke/rotate the OpenAI key if affected.
+2. Revoke/rotate the OpenAI and/or xAI key if affected.
 3. Log out the linked WhatsApp device if auth/Signal material may be affected.
 4. Remove only the affected auth directory and pair again.
 5. Review PM2 logs and Git history before restart.

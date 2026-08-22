@@ -24,6 +24,7 @@ and its acceptance criteria first.
 12. [11-next-session-checklist.md](11-next-session-checklist.md) — ordered operator checklist and acceptance evidence for the next session
 13. [12-furqan-personality-and-mode-contract.md](12-furqan-personality-and-mode-contract.md) — distilled private personality, normal conversation, and isolated stock-guru behavior
 14. [13-vps-24x7-deployment-runbook.md](13-vps-24x7-deployment-runbook.md) — hardened single-instance Ubuntu/PM2 deployment and recovery procedure
+15. [14-multimodal-and-dual-model-contract.md](14-multimodal-and-dual-model-contract.md) — owner-only voice/image/video handling, image generation, and bounded Grok/OpenAI routing
 
 ## Decision summary
 
@@ -36,5 +37,7 @@ and its acceptance criteria first.
   and use no certainty language.
 - The production WhatsApp adapter is Baileys, linked to the dedicated bot number and
   restricted to the configured owner. HTTP remains health/local-test infrastructure.
+- Normal free-form WhatsApp conversation uses Grok when configured; active stock mode uses
+  OpenAI. Cross-provider review is explicit and bounded, never an open-ended model loop.
 - Timestamps are stored as UTC ISO-8601 strings; trading/session dates are derived in
   the configured `APP_TIME_ZONE` (default `Asia/Karachi`).

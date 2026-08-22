@@ -16,6 +16,17 @@ export interface AppConfig {
   readonly openAiModel: string;
   readonly openAiTimeoutMs: number;
   readonly openAiMaxOutputTokens: number;
+  readonly openAiTranscriptionModel: string;
+  readonly openAiImageModel: string;
+  readonly xAiApiKey?: string;
+  readonly xAiModel: string;
+  readonly xAiTimeoutMs: number;
+  readonly mediaImageMaximumBytes: number;
+  readonly mediaAudioMaximumBytes: number;
+  readonly mediaVideoMaximumBytes: number;
+  readonly ffmpegPath: string;
+  readonly videoMaximumFrames: number;
+  readonly videoFrameIntervalSeconds: number;
   readonly assistantHistoryLimit: number;
 }
 
@@ -86,6 +97,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const host = environment.HOST?.trim() || '127.0.0.1';
   const authDirectoryValue = environment.WHATSAPP_AUTH_DIR?.trim() || './data/whatsapp-auth';
   const apiKey = environment.FURQAN_OPENAI_API_KEY?.trim();
+  const xAiApiKey = environment.FURQAN_XAI_API_KEY?.trim();
 
   return {
     nodeEnv: environment.NODE_ENV?.trim() || 'development',
@@ -124,6 +136,48 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       800,
       'OPENAI_MAX_OUTPUT_TOKENS',
       4_000,
+    ),
+    openAiTranscriptionModel:
+      environment.OPENAI_TRANSCRIPTION_MODEL?.trim() || 'gpt-transcribe',
+    openAiImageModel: environment.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2',
+    ...(xAiApiKey === undefined || xAiApiKey === '' ? {} : { xAiApiKey }),
+    xAiModel: environment.XAI_MODEL?.trim() || 'grok-4.6',
+    xAiTimeoutMs: parseBoundedPositiveInteger(
+      environment.XAI_TIMEOUT_MS,
+      30_000,
+      'XAI_TIMEOUT_MS',
+      120_000,
+    ),
+    mediaImageMaximumBytes: parseBoundedPositiveInteger(
+      environment.MEDIA_IMAGE_MAX_BYTES,
+      10 * 1_048_576,
+      'MEDIA_IMAGE_MAX_BYTES',
+      100 * 1_048_576,
+    ),
+    mediaAudioMaximumBytes: parseBoundedPositiveInteger(
+      environment.MEDIA_AUDIO_MAX_BYTES,
+      20 * 1_048_576,
+      'MEDIA_AUDIO_MAX_BYTES',
+      100 * 1_048_576,
+    ),
+    mediaVideoMaximumBytes: parseBoundedPositiveInteger(
+      environment.MEDIA_VIDEO_MAX_BYTES,
+      40 * 1_048_576,
+      'MEDIA_VIDEO_MAX_BYTES',
+      100 * 1_048_576,
+    ),
+    ffmpegPath: environment.FFMPEG_PATH?.trim() || 'ffmpeg',
+    videoMaximumFrames: parseBoundedPositiveInteger(
+      environment.VIDEO_MAX_FRAMES,
+      12,
+      'VIDEO_MAX_FRAMES',
+      30,
+    ),
+    videoFrameIntervalSeconds: parseBoundedPositiveInteger(
+      environment.VIDEO_FRAME_INTERVAL_SECONDS,
+      10,
+      'VIDEO_FRAME_INTERVAL_SECONDS',
+      60,
     ),
     assistantHistoryLimit: parseBoundedPositiveInteger(
       environment.ASSISTANT_HISTORY_LIMIT,

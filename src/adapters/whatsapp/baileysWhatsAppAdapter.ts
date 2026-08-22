@@ -1,6 +1,10 @@
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
-import type { TextMessageHandler } from '../../app/ports/textMessageHandler.js';
+import type {
+  IncomingMediaKind,
+  WhatsAppHandlerResponse,
+  WhatsAppMessageHandler,
+} from '../../app/ports/whatsAppMessageHandler.js';
 import type { ProcessedMessageRepository } from '../../domain/repositories/repositories.js';
 import { normalizePhoneNumber, normalizeWhatsAppJid } from '../../shared/whatsappIdentity.js';
 import type { WhatsAppAdapter } from './whatsappAdapter.js';
@@ -12,7 +16,12 @@ export interface EventPort {
 export interface SocketPort {
   readonly ev: EventPort;
   readonly user?: { readonly id: string };
-  sendMessage(jid: string, content: { readonly text: string }): Promise<unknown>;
+  sendMessage(
+    jid: string,
+    content:
+      | { readonly text: string }
+      | { readonly image: Uint8Array; readonly caption: string },
+  ): Promise<unknown>;
   end(error?: Error): void;
 }
 
@@ -29,12 +38,18 @@ export interface BaileysWhatsAppAdapterOptions {
   readonly socketFactory?: () => Promise<SocketBundle>;
   readonly renderQr?: (qr: string) => void;
   readonly now?: () => Date;
+  readonly mediaDownloader?: (rawMessage: unknown) => Promise<Uint8Array>;
 }
 
 export interface ExtractedInboundMessage {
   readonly messageId: string;
   readonly senderJid: string;
   readonly text: string;
+  readonly media?: {
+    readonly kind: IncomingMediaKind;
+    readonly mimeType: string;
+    readonly rawMessage: unknown;
+  };
 }
 
 function normalizedPhoneJid(value: unknown): string | undefined {
@@ -101,6 +116,71 @@ function extractTextContent(value: unknown, depth = 0): string | undefined {
   return undefined;
 }
 
+function unwrapMessageContent(value: unknown, depth = 0): Record<string, unknown> | undefined {
+  if (depth > 4) return undefined;
+  const content = asRecord(value);
+  if (content === undefined) return undefined;
+  for (const wrapperName of [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension',
+  ]) {
+    const wrapper = asRecord(content[wrapperName]);
+    if (wrapper?.message !== undefined) {
+      return unwrapMessageContent(wrapper.message, depth + 1);
+    }
+  }
+  return content;
+}
+
+function canonicalMimeType(value: unknown, fallback: string): string {
+  if (typeof value !== 'string' || value.trim() === '') return fallback;
+  return value.split(';', 1)[0]?.trim().toLowerCase() || fallback;
+}
+
+function extractMediaContent(
+  rawMessage: unknown,
+): ExtractedInboundMessage['media'] | undefined {
+  const message = asRecord(rawMessage);
+  const content = unwrapMessageContent(message?.message);
+  if (content === undefined) return undefined;
+  const image = asRecord(content.imageMessage);
+  if (image !== undefined) {
+    return {
+      kind: 'IMAGE',
+      mimeType: canonicalMimeType(image.mimetype, 'image/jpeg'),
+      rawMessage,
+    };
+  }
+  const video = asRecord(content.videoMessage);
+  if (video !== undefined) {
+    return {
+      kind: 'VIDEO',
+      mimeType: canonicalMimeType(video.mimetype, 'video/mp4'),
+      rawMessage,
+    };
+  }
+  const audio = asRecord(content.audioMessage);
+  if (audio !== undefined) {
+    return {
+      kind: 'AUDIO',
+      mimeType: canonicalMimeType(audio.mimetype, 'audio/ogg'),
+      rawMessage,
+    };
+  }
+  return undefined;
+}
+
+function extractMediaCaption(value: unknown): string | undefined {
+  const message = asRecord(value);
+  const content = unwrapMessageContent(message?.message);
+  const image = asRecord(content?.imageMessage);
+  const video = asRecord(content?.videoMessage);
+  const caption = image?.caption ?? video?.caption;
+  return typeof caption === 'string' ? caption : undefined;
+}
+
 export function extractInboundMessage(value: unknown): ExtractedInboundMessage | undefined {
   const message = asRecord(value);
   const key = asRecord(message?.key);
@@ -130,14 +210,16 @@ export function extractInboundMessage(value: unknown): ExtractedInboundMessage |
     return undefined;
   }
 
-  const text = extractTextContent(message.message)?.trim();
-  if (text === undefined || text === '') {
+  const media = extractMediaContent(value);
+  const text = (extractTextContent(message.message) ?? extractMediaCaption(value) ?? '').trim();
+  if (text === '' && media === undefined) {
     return undefined;
   }
   return {
     messageId: key.id,
     senderJid,
     text,
+    ...(media === undefined ? {} : { media }),
   };
 }
 
@@ -160,13 +242,15 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
   private reconnectTimer: NodeJS.Timeout | undefined;
   private processing = Promise.resolve();
   private loggedOutStatusCode = 401;
+  private mediaDownloader: ((rawMessage: unknown) => Promise<Uint8Array>) | undefined;
 
   public constructor(
-    private readonly handler: TextMessageHandler,
+    private readonly handler: WhatsAppMessageHandler,
     private readonly receipts: ProcessedMessageRepository,
     private readonly options: BaileysWhatsAppAdapterOptions,
   ) {
     this.allowedJids = new Set(options.allowedNumbers.map(normalizeWhatsAppJid));
+    this.mediaDownloader = options.mediaDownloader;
   }
 
   public async start(): Promise<void> {
@@ -229,6 +313,22 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
       syncFullHistory: false,
       logger: pino({ level: 'silent' }),
     });
+    const mediaLogger = pino({ level: 'silent' });
+    this.mediaDownloader = async (rawMessage: unknown) => {
+      const downloaded = await baileys.downloadMediaMessage(
+        rawMessage as never,
+        'buffer',
+        {},
+        {
+          logger: mediaLogger as never,
+          reuploadRequest: actual.updateMediaMessage,
+        },
+      );
+      if (!Buffer.isBuffer(downloaded)) {
+        throw new Error('WhatsApp media downloader returned a stream instead of a buffer');
+      }
+      return downloaded;
+    };
     return {
       socket: actual as unknown as SocketPort,
       saveCreds,
@@ -337,7 +437,7 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
       messageKey,
       messageId: inbound.messageId,
       senderJid: inbound.senderJid,
-      commandText: inbound.text,
+      commandText: inbound.text || `[${inbound.media?.kind ?? 'MESSAGE'}]`,
       receivedAt: now,
     });
     if (!claimed) {
@@ -345,24 +445,76 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
     }
 
     try {
-      const response = (await this.handler.handle({
+      const media = await this.downloadAuthorizedMedia(inbound);
+      const response = await this.handler.handle({
         senderId: inbound.senderJid,
         text: inbound.text,
         messageId: inbound.messageId,
         receivedAt: now,
-      })).trim();
-      if (response === '') {
+        ...(media === undefined ? {} : { media }),
+      });
+      if (typeof response !== 'string') {
+        await this.sendImageResponse(messageKey, inbound.senderJid, response);
+        return;
+      }
+      const clean = response.trim();
+      if (clean === '') {
         this.receipts.markIgnored(messageKey, this.nowIso());
         return;
       }
-      this.receipts.saveResponse(messageKey, response, this.nowIso());
-      await this.sendStoredResponse(messageKey, inbound.senderJid, response);
+      this.receipts.saveResponse(messageKey, clean, this.nowIso());
+      await this.sendStoredResponse(messageKey, inbound.senderJid, clean);
     } catch (error: unknown) {
       const current = this.receipts.find(messageKey);
       if (current?.status === 'RECEIVED') {
         this.receipts.markFailed(messageKey, errorLabel(error), this.nowIso());
       }
       console.error('Authorized WhatsApp message failed', errorLabel(error));
+    }
+  }
+
+  private async downloadAuthorizedMedia(
+    inbound: ExtractedInboundMessage,
+  ): Promise<
+    | {
+        readonly kind: IncomingMediaKind;
+        readonly mimeType: string;
+        readonly data: Uint8Array;
+      }
+    | undefined
+  > {
+    if (inbound.media === undefined) return undefined;
+    if (this.mediaDownloader === undefined) {
+      throw new Error('WhatsApp media downloader is unavailable');
+    }
+    return {
+      kind: inbound.media.kind,
+      mimeType: inbound.media.mimeType,
+      data: await this.mediaDownloader(inbound.media.rawMessage),
+    };
+  }
+
+  private async sendImageResponse(
+    messageKey: string,
+    senderJid: string,
+    response: Exclude<WhatsAppHandlerResponse, string>,
+  ): Promise<void> {
+    const socket = this.socket;
+    if (socket === undefined) return;
+    try {
+      await socket.sendMessage(senderJid, {
+        image: response.data,
+        caption: response.caption,
+      });
+      this.receipts.saveResponse(
+        messageKey,
+        '[Generated image delivered; binary media was not retained]',
+        this.nowIso(),
+      );
+      this.receipts.markSent(messageKey, this.nowIso());
+    } catch (error: unknown) {
+      this.receipts.markFailed(messageKey, errorLabel(error), this.nowIso());
+      throw error;
     }
   }
 

@@ -18,6 +18,9 @@ function main(): void {
   );
   console.log(`OpenAI model: ${config.openAiModel}`);
   console.log(`OpenAI API key configured: ${config.openAiApiKey === undefined ? 'NO' : 'YES'}`);
+  console.log(`xAI model: ${config.xAiModel}`);
+  console.log(`xAI API key configured: ${config.xAiApiKey === undefined ? 'NO' : 'YES'}`);
+  console.log(`FFmpeg executable: ${config.ffmpegPath}`);
 }
 
 try {

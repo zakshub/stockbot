@@ -10,7 +10,7 @@ module.exports = {
       restart_delay: 2000,
       min_uptime: '10s',
       max_restarts: 20,
-      max_memory_restart: '256M',
+      max_memory_restart: '512M',
       kill_timeout: 10000,
       listen_timeout: 10000,
       merge_logs: true,

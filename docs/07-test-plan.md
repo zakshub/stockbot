@@ -8,6 +8,7 @@
 - Six deterministic engines, including every numerical boundary.
 - Formatting, missing-data rendering, table budgets, and unsafe-language scan.
 - Date/session helpers with a fixed clock and `Asia/Karachi`.
+- Grok/OpenAI primary routing and explicit two-call consultation ceiling.
 
 ### Integration
 
@@ -19,6 +20,19 @@
 - Prediction persistence and latest-per-symbol selection.
 - Close capture and idempotent review flow.
 - Full command service using real repositories and an in-memory database.
+- Baileys media authorization before download and multimodal orchestration with fake
+  transcription, vision, video preprocessing, and image generation services.
+
+### Multimodal/provider boundaries
+
+- Unauthorized audio/image/video never invokes a downloader or provider.
+- Voice transcript is conversational input and cannot execute a state-changing command.
+- JPEG/PNG data reaches the correct mode with no raw bytes stored in history.
+- Unsupported/oversized media returns a scoped response without a provider call.
+- Video input supplies bounded frames, optional transcript, and a sampling disclosure.
+- Explicit image-generation syntax returns one image; ordinary text remains text.
+- Normal mode selects Grok, stock mode selects OpenAI, and consultation requires an
+  explicit trigger and performs no more than two total provider calls.
 
 ### Smoke
 

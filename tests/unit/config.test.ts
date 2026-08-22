@@ -18,6 +18,12 @@ describe('loadConfig', () => {
       whatsappExpectedBotNumber: '923001234567',
       whatsappAllowedNumbers: ['923007654321'],
       openAiModel: 'gpt-5.4-mini',
+      openAiTranscriptionModel: 'gpt-transcribe',
+      openAiImageModel: 'gpt-image-2',
+      xAiModel: 'grok-4.6',
+      mediaImageMaximumBytes: 10_485_760,
+      mediaAudioMaximumBytes: 20_971_520,
+      mediaVideoMaximumBytes: 41_943_040,
     });
   });
 
@@ -30,6 +36,8 @@ describe('loadConfig', () => {
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_BOT_NUMBER: 'abc' }, 'WHATSAPP_BOT_NUMBER'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_ALLOWED_NUMBERS: ',,' }, 'WHATSAPP_ALLOWED_NUMBERS'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, OPENAI_TIMEOUT_MS: '120001' }, 'OPENAI_TIMEOUT_MS'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, XAI_TIMEOUT_MS: '120001' }, 'XAI_TIMEOUT_MS'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, VIDEO_MAX_FRAMES: '31' }, 'VIDEO_MAX_FRAMES'],
   ] as const)('rejects invalid environment bounds: %o', (environment, field) => {
     expect(() => loadConfig(environment)).toThrow(ConfigurationError);
     expect(() => loadConfig(environment)).toThrow(field);
