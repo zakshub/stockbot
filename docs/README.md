@@ -22,6 +22,8 @@ and its acceptance criteria first.
 10. [09-implementation-plan.md](09-implementation-plan.md) — build sequence and completion gate
 11. [10-baileys-openai-integration.md](10-baileys-openai-integration.md) — owner-only Baileys transport, activation, delivery, and stock-domain AI conversation
 12. [11-next-session-checklist.md](11-next-session-checklist.md) — ordered operator checklist and acceptance evidence for the next session
+13. [12-furqan-personality-and-mode-contract.md](12-furqan-personality-and-mode-contract.md) — distilled private personality, normal conversation, and isolated stock-guru behavior
+14. [13-vps-24x7-deployment-runbook.md](13-vps-24x7-deployment-runbook.md) — hardened single-instance Ubuntu/PM2 deployment and recovery procedure
 
 ## Decision summary
 

@@ -37,6 +37,31 @@ export interface ExtractedInboundMessage {
   readonly text: string;
 }
 
+function normalizedPhoneJid(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const jid = value.trim().toLowerCase();
+  if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@c.us')) {
+    return undefined;
+  }
+  return normalizeWhatsAppJid(jid);
+}
+
+function canonicalDirectSenderJid(
+  key: Record<string, unknown>,
+  remoteJid: string,
+): string | undefined {
+  const directPhoneJid = normalizedPhoneJid(remoteJid);
+  if (directPhoneJid !== undefined) {
+    return directPhoneJid;
+  }
+  if (!remoteJid.endsWith('@lid')) {
+    return undefined;
+  }
+  return normalizedPhoneJid(key.remoteJidAlt) ?? normalizedPhoneJid(key.participantAlt);
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -95,9 +120,13 @@ export function extractInboundMessage(value: unknown): ExtractedInboundMessage |
     rawJid === 'status@broadcast' ||
     rawJid.endsWith('@g.us') ||
     rawJid.endsWith('@broadcast') ||
-    rawJid.endsWith('@newsletter') ||
-    (!rawJid.endsWith('@s.whatsapp.net') && !rawJid.endsWith('@c.us'))
+    rawJid.endsWith('@newsletter')
   ) {
+    return undefined;
+  }
+
+  const senderJid = canonicalDirectSenderJid(key, rawJid);
+  if (senderJid === undefined) {
     return undefined;
   }
 
@@ -107,7 +136,7 @@ export function extractInboundMessage(value: unknown): ExtractedInboundMessage |
   }
   return {
     messageId: key.id,
-    senderJid: normalizeWhatsAppJid(rawJid),
+    senderJid,
     text,
   };
 }

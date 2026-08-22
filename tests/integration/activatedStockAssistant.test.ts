@@ -44,22 +44,32 @@ describe('ActivatedStockAssistantHandler', () => {
 
   afterEach(() => database.close());
 
-  it('never responds to a non-owner and requires persistent owner activation', async () => {
+  it('never responds to a non-owner and keeps deterministic stock commands behind activation', async () => {
     expect(
       await handler.handle({ senderId: '923001111111@s.whatsapp.net', text: 'active stock' }),
+    ).toBe('');
+    expect(
+      await handler.handle({ senderId: '923001111111@s.whatsapp.net', text: 'salam Furqan' }),
     ).toBe('');
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       false,
     );
-    expect(await handler.handle({ senderId: OWNER, text: 'portfolio' })).toContain(
-      'active stock',
-    );
+    expect(await handler.handle({ senderId: OWNER, text: 'portfolio' })).toContain('active stock');
+    expect(modelRequests).toEqual([]);
     expect(await handler.handle({ senderId: OWNER, text: '  ACTIVE   STOCK ' })).toContain(
-      'Furqan',
+      'Stock guru mode active',
     );
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       true,
     );
+  });
+
+  it('uses the normal personality before activation without portfolio context', async () => {
+    const response = await handler.handle({ senderId: OWNER, text: 'yar aaj ka plan short rakho' });
+    expect(response).toContain('local snapshot');
+    expect(modelRequests).toHaveLength(1);
+    expect(modelRequests[0]).toMatchObject({ mode: 'NORMAL' });
+    expect(modelRequests[0]).not.toHaveProperty('portfolioContext');
   });
 
   it('routes exact and malformed deterministic commands away from the model', async () => {
@@ -82,6 +92,7 @@ describe('ActivatedStockAssistantHandler', () => {
     });
     expect(response).toContain('local snapshot');
     expect(modelRequests).toHaveLength(1);
+    expect(modelRequests[0]?.mode).toBe('STOCK');
     expect(modelRequests[0]?.portfolioContext).toContain('EFERT');
     expect(modelRequests[0]?.history.at(-1)).toMatchObject({ role: 'user' });
     expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
@@ -92,6 +103,29 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       false,
+    );
+  });
+
+  it('clears normal history whenever stock mode is activated', async () => {
+    await handler.handle({ senderId: OWNER, text: 'kal ka plan kya hai?' });
+    expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
+    await handler.handle({ senderId: OWNER, text: 'active stock' });
+    expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
+  });
+
+  it('provides mode-specific fallback when no language model is configured', async () => {
+    const noModel = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'command'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+    });
+    expect(await noModel.handle({ senderId: OWNER, text: 'salam' })).toContain('API key');
+    await noModel.handle({ senderId: OWNER, text: 'active stock' });
+    expect(await noModel.handle({ senderId: OWNER, text: 'EFERT kaisa lag raha hai?' })).toContain(
+      'API key',
     );
   });
 });

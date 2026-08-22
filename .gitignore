@@ -11,3 +11,5 @@ data/*.db-*
 data/whatsapp-auth/
 .pm2/
 tmp/
+docs/personality/*
+!docs/personality/README.md

@@ -1,5 +1,5 @@
 import { parseCommand } from './commands/index.js';
-import type { StockLanguageModel } from './ports/stockLanguageModel.js';
+import type { ConversationMode, StockLanguageModel } from './ports/stockLanguageModel.js';
 import type { TextMessageHandler } from './ports/textMessageHandler.js';
 import type { Repositories } from '../domain/repositories/repositories.js';
 import type { IncomingTextMessage } from '../domain/types.js';
@@ -55,13 +55,16 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
 
     const phrase = normalizePhrase(message.text);
     if (phrase === 'active stock') {
-      const state = this.options.repositories.assistantState.setStockModeActive(
-        this.ownerJid,
-        true,
-        this.nowIso(),
-      );
+      const state = this.options.repositories.unitOfWork.transaction(() => {
+        this.options.repositories.assistantMessages.clear(this.ownerJid);
+        return this.options.repositories.assistantState.setStockModeActive(
+          this.ownerJid,
+          true,
+          this.nowIso(),
+        );
+      });
       return state.stockModeActive
-        ? 'Stock mode active hai. Main Furqan hoon—portfolio command chala sakte hain ya PSX/stock sawal natural language mein pooch sakte hain.'
+        ? 'Stock guru mode active hai. Ab sirf PSX, portfolio aur risk ki baat hogi—command chalao ya stock sawal poochho.'
         : 'Stock mode activate nahi ho saka.';
     }
 
@@ -74,29 +77,35 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         );
         this.options.repositories.assistantMessages.clear(this.ownerJid);
       });
-      return 'Stock mode off kar diya hai aur conversational history clear ho gayi hai.';
+      return 'Stock mode off hai. Normal Furqan mode wapas active hai aur purani conversational history clear ho gayi hai.';
     }
 
     const state = this.options.repositories.assistantState.getOrCreate(
       this.ownerJid,
       this.nowIso(),
     );
+    const parsed = parseCommand(message.text);
+    const deterministic = parsed.ok || looksLikeDeterministicCommand(message.text);
     if (!state.stockModeActive) {
-      return 'Stock mode inactive hai. Activate karne ke liye likhein: active stock';
+      if (deterministic) {
+        return 'Stock command chalane ke liye pehle likhein: active stock';
+      }
+      return this.respondConversationally(message.text, 'NORMAL');
     }
 
-    const parsed = parseCommand(message.text);
-    if (parsed.ok || looksLikeDeterministicCommand(message.text)) {
+    if (deterministic) {
       return this.options.commandHandler.handle(message);
     }
 
-    return this.respondConversationally(message.text);
+    return this.respondConversationally(message.text, 'STOCK');
   }
 
-  private async respondConversationally(text: string): Promise<string> {
+  private async respondConversationally(text: string, mode: ConversationMode): Promise<string> {
     const languageModel = this.options.languageModel;
     if (languageModel === undefined) {
-      return 'Natural stock conversation ke liye OPENAI_API_KEY configure nahi hai. Filhal help likh kar deterministic commands use karein.';
+      return mode === 'STOCK'
+        ? 'Natural stock conversation ke liye OpenAI API key configure nahi hai. Filhal help likh kar deterministic commands use karein.'
+        : 'Normal conversation ke liye OpenAI API key configure nahi hai. Stock commands use karne hon to active stock likhein.';
     }
 
     const now = this.nowIso();
@@ -114,7 +123,8 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     try {
       const response = await languageModel.respond({
         ownerJid: this.ownerJid,
-        portfolioContext: this.buildPortfolioContext(),
+        mode,
+        ...(mode === 'STOCK' ? { portfolioContext: this.buildPortfolioContext() } : {}),
         history: this.options.repositories.assistantMessages
           .listRecent(this.ownerJid, this.options.historyLimit)
           .map((entry) => ({ role: entry.role, content: entry.content })),
@@ -136,10 +146,12 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       return clean;
     } catch (error: unknown) {
       console.error(
-        'Stock conversation request failed',
+        `${mode === 'STOCK' ? 'Stock' : 'Normal'} conversation request failed`,
         error instanceof Error ? error.name : 'UnknownError',
       );
-      return 'Abhi stock conversation service respond nahi kar rahi. Deterministic commands available hain; help likhein ya thori dair baad dobara try karein.';
+      return mode === 'STOCK'
+        ? 'Abhi stock conversation service respond nahi kar rahi. Deterministic commands available hain; help likhein ya thori dair baad dobara try karein.'
+        : 'Abhi conversation service respond nahi kar rahi. Thori dair baad dobara try karein.';
     }
   }
 

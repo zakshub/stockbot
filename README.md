@@ -3,8 +3,9 @@
 `psx-signalbot` is a strict TypeScript/Node.js single-owner PSX portfolio assistant named
 **Furqan**. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
 portfolio/buy/sell tables, records transparent heuristic direction estimates, and
-reviews them against manually recorded closes. After the owner sends `active stock`,
-free-form stock conversation uses the OpenAI Responses API with bounded local context.
+reviews them against manually recorded closes. Normal owner chat uses Furqan's reviewed
+conversational personality. After the owner sends `active stock`, isolated stock-guru mode
+uses the OpenAI Responses API with bounded local context.
 
 It does not include a mobile app, a broker connection, order placement, or automated
 trade execution. Its score-derived probability is not a calibrated forecast. Market
@@ -14,7 +15,7 @@ The complete implementation contracts are in [docs/README.md](docs/README.md).
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 22 or newer (Node.js 24 LTS recommended for production)
 - npm
 - A supported C/C++ build toolchain only if npm cannot obtain a prebuilt
   `better-sqlite3` binary for your Node.js/platform combination
@@ -193,8 +194,9 @@ review today
 
 Important semantics:
 
-- `active stock` is an owner-only persistent gate. `deactive stock` turns it off and
-  clears free-form conversation history.
+- Normal owner conversation is available before activation when the OpenAI key is configured.
+- `active stock` is an owner-only persistent specialist-mode gate. Every activation or
+  deactivation clears conversational history so normal and stock contexts do not mix.
 - `cash` and `buying power` are independent user-reported state.
 - `update` sets an absolute holding state and journals a manual adjustment. Quantity
   zero with average zero removes the holding.
@@ -256,12 +258,12 @@ pm2 logs psx-signalbot
 pm2 save
 ```
 
-After a tested update:
+After a tested update, use a hard restart so two Baileys sockets never overlap:
 
 ```powershell
 npm ci
 npm run check
-pm2 reload ecosystem.config.cjs --update-env
+pm2 restart ecosystem.config.cjs --update-env
 ```
 
 The ecosystem file uses one forked process to protect SQLite and the single Baileys auth
@@ -294,4 +296,6 @@ file during active WAL writes can produce an inconsistent backup.
 
 Review the methodology and safety details in
 [docs/05-engine-methodology.md](docs/05-engine-methodology.md) and
-[docs/08-operations-and-security.md](docs/08-operations-and-security.md) before use.
+[docs/08-operations-and-security.md](docs/08-operations-and-security.md) before use. Follow
+[docs/13-vps-24x7-deployment-runbook.md](docs/13-vps-24x7-deployment-runbook.md) for the
+production VPS handoff.

@@ -2,7 +2,7 @@
 
 ## Runtime baseline
 
-- Node.js 20 or newer LTS-compatible runtime.
+- Node.js 22 or newer supported LTS runtime; Node.js 24 LTS is recommended for production.
 - npm for dependency installation and scripts.
 - SQLite database stored at `DB_PATH`.
 - PM2 runs compiled JavaScript, never the TypeScript development runner.
@@ -88,7 +88,9 @@ Database backups therefore contain sensitive conversation and financial state.
 - merge logs through PM2 while avoiding raw incoming-message logging.
 
 Typical lifecycle is install, test, build, initialize DB, then `pm2 start` and
-`pm2 save`. Deployment instructions must also cover `pm2 reload`, logs, and status.
+`pm2 save`. Updates use a hard `pm2 restart`, not zero-downtime reload, because overlapping
+processes must not share one Baileys auth state. The full host procedure is in
+`13-vps-24x7-deployment-runbook.md`.
 
 ## Financial-safety posture
 

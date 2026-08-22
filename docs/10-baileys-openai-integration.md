@@ -11,6 +11,10 @@ Last updated: 2026-08-22
   ignored local `.env`.
 - Direct messages from every other number, groups, broadcasts, status messages,
   newsletters, and messages sent by the linked account itself receive no response.
+- Modern WhatsApp may address a direct sender by an opaque `@lid` identity. The adapter
+  authorizes such a message only when Baileys supplies a phone-number alternate JID that
+  exactly matches `WHATSAPP_ALLOWED_NUMBERS`; it never treats LID digits as a phone number
+  or infers an owner from contact names.
 - Additional owners are never inferred from contacts or group membership. They must be
   added explicitly to `WHATSAPP_ALLOWED_NUMBERS` by the operator.
 - The application verifies the connected WhatsApp identity after pairing. A session
@@ -30,12 +34,14 @@ live data that was not supplied, or completed trade execution.
 
 ## Activation contract
 
-- Stock conversation mode starts inactive on a fresh database.
+- Normal conversation mode starts active and stock specialist mode starts inactive on a
+  fresh database.
 - Only the authorized owner may send `active stock` to activate it.
 - Activation is case-insensitive, whitespace-normalized, and persisted across restarts.
-- `deactive stock` or `deactivate stock` turns the mode off and clears stored AI
-  conversation history.
-- While inactive, other owner messages receive one short activation instruction.
+- Every activation/deactivation transition clears stored AI conversation history.
+- `deactive stock` or `deactivate stock` returns to normal conversation mode.
+- While stock mode is inactive, ordinary owner text uses Furqan's normal personality. Stock
+  questions and deterministic stock commands receive one short activation instruction.
 - While active, deterministic commands keep using the existing parser and engines.
   Free-form stock conversation is routed to the OpenAI Responses API.
 - Text that starts like a documented deterministic command but is malformed is returned
@@ -48,11 +54,13 @@ owner WhatsApp
   -> WhatsApp network
   -> Baileys WebSocket linked to the dedicated bot account
   -> new direct-text event filter
+  -> LID/phone alternate resolution
   -> normalized owner allowlist
   -> durable message receipt claim
   -> activation/domain router
-       -> deterministic command handler -> engines/repositories/formatters
-       -> free-form stock chat -> OpenAI Responses API
+       -> normal conversation -> OpenAI Responses API normal-mode prompt
+       -> active deterministic command -> engines/repositories/formatters
+       -> active free-form stock chat -> OpenAI Responses API stock-mode prompt
   -> persist response before network send
   -> Baileys sendMessage to the same owner JID
   -> mark receipt SENT
@@ -70,6 +78,11 @@ explicit local tests. The console adapter remains a deterministic command diagno
   control. Every credentials update must be persisted.
 - Auth files grant effective access to the linked WhatsApp account. They must be excluded
   from Git, protected by filesystem permissions, backed up as secrets, and never logged.
+- Third-party Signal session objects must never be emitted to stdout/stderr. The pinned
+  `libsignal` dependency contains verbose session lifecycle logging, so installation must
+  apply the repository-owned patch that removes those calls before production startup.
+  A clean install is an acceptance path: an absent or failed patch must fail installation,
+  not silently run with credential-bearing logs enabled.
 - Temporary disconnects reconnect with bounded exponential delay.
 - A logged-out session does not hot-loop. It stops reconnecting and requires deliberate
   operator pairing.
@@ -78,7 +91,10 @@ explicit local tests. The console adapter remains a deterministic command diagno
 
 ## Inbound filtering and extraction
 
-The MVP accepts only a non-empty direct text message from an allowed JID. It ignores:
+The MVP accepts only a non-empty direct text message whose canonical phone JID is in the
+allowlist. For a direct `@lid` chat, the canonical sender is the Baileys-provided
+`remoteJidAlt` or `participantAlt` phone JID. A LID message without a verified phone
+alternate is ignored. The adapter also ignores:
 
 - `fromMe` messages;
 - `status@broadcast`, broadcast lists, groups, and newsletters;
@@ -150,8 +166,12 @@ and make no claim that any usage pattern is ban-proof.
 5. A duplicate WhatsApp event never repeats a holding/cash/price/prediction mutation.
 6. Restart restores SQLite, activation, WhatsApp auth, and pending-response delivery
    without requiring a new QR when credentials remain valid.
-7. Groups/status/media/from-self events never reach the application handler.
-8. A logged-out session stops and asks for deliberate re-pairing.
-9. Tests use fake sockets and a fake language model; CI requires neither WhatsApp nor an
+7. A direct owner message delivered with an `@lid` primary JID and matching phone-number
+   alternate passes the allowlist; the same LID without a phone alternate is ignored.
+8. Groups/status/media/from-self events never reach the application handler.
+9. A logged-out session stops and asks for deliberate re-pairing.
+10. Tests use fake sockets and a fake language model; CI requires neither WhatsApp nor an
    dedicated OpenAI API key.
-10. No code path places, queues, or simulates a broker order.
+11. No code path places, queues, or simulates a broker order.
+12. Opening or closing a Signal session emits no session object, private key, root key, or
+    chain material to application/PM2 logs after a clean dependency installation.

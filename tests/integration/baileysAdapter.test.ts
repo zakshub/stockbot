@@ -72,6 +72,24 @@ describe('BaileysWhatsAppAdapter', () => {
     expect(extractInboundMessage(inbound('123-456@g.us', 'b', 'portfolio'))).toBeUndefined();
     expect(
       extractInboundMessage({
+        key: {
+          remoteJid: '1111222233334444@lid',
+          remoteJidAlt: '923007654321@s.whatsapp.net',
+          id: 'lid-owner',
+          fromMe: false,
+        },
+        message: { conversation: ' active stock ' },
+      }),
+    ).toEqual({
+      senderJid: '923007654321@s.whatsapp.net',
+      messageId: 'lid-owner',
+      text: 'active stock',
+    });
+    expect(
+      extractInboundMessage(inbound('1111222233334444@lid', 'lid-without-phone', 'portfolio')),
+    ).toBeUndefined();
+    expect(
+      extractInboundMessage({
         key: { remoteJid: '923007654321@s.whatsapp.net', id: 'c', fromMe: true },
         message: { conversation: 'portfolio' },
       }),
@@ -108,7 +126,15 @@ describe('BaileysWhatsAppAdapter', () => {
       type: 'notify',
       messages: [
         inbound('923001111111@s.whatsapp.net', 'unauthorized', 'portfolio'),
-        inbound('923007654321@s.whatsapp.net', 'owner-1', 'portfolio'),
+        {
+          key: {
+            remoteJid: '1111222233334444@lid',
+            remoteJidAlt: '923007654321@s.whatsapp.net',
+            id: 'owner-1',
+            fromMe: false,
+          },
+          message: { conversation: 'portfolio' },
+        },
       ],
     });
     await settle();

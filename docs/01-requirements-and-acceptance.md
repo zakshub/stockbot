@@ -19,9 +19,10 @@
 | FR-13 | Review predictions at end of day. | `close` stores a close observation; `review today` evaluates the latest prediction per symbol for the local session date and reports pending closes separately. |
 | FR-14 | Journal manual portfolio changes. | A successful `update` and zero-quantity removal writes one `ADJUSTMENT` audit row in the same transaction without claiming an executed trade. |
 | FR-15 | Use Baileys as the production WhatsApp transport. | A linked-device socket receives new direct text, saves credential updates, reconnects safely, and sends formatted replies without changing business modules. |
-| FR-16 | Enforce the owner-only activation gate. | Only a JID derived from `WHATSAPP_ALLOWED_NUMBERS` can activate with `active stock` or receive a reply; all other JIDs and non-direct-message sources are ignored. |
+| FR-16 | Enforce the owner-only activation gate. | Only a canonical phone JID derived from `WHATSAPP_ALLOWED_NUMBERS` can activate with `active stock` or receive a reply. A primary `@lid` identity is accepted only with a Baileys-provided phone alternate matching the allowlist; all other JIDs and non-direct-message sources are ignored. |
 | FR-17 | Provide bounded stock-domain conversation. | When active, unknown free-form stock text uses the OpenAI Responses API with local portfolio context, bounded local history, and no state-changing model tools. |
 | FR-18 | Make message delivery idempotent. | A durable receipt is claimed before execution, the response is stored before send, and duplicate events do not repeat mutations. |
+| FR-19 | Provide isolated normal and stock personalities. | Normal owner chat uses the distilled Furqan personality; `active stock` clears history and enters strict PSX specialist mode; deactivation clears history and returns to normal chat. |
 
 ## Quality requirements
 
@@ -37,6 +38,7 @@
 | QR-08 | Maintainable boundaries | Repositories are interfaces; SQLite implementations and adapters point inward to application/domain contracts. |
 | QR-09 | Secret isolation | WhatsApp auth state and `FURQAN_OPENAI_API_KEY` are Git-ignored, absent from SQLite/logs/source, and supplied from protected runtime paths/environment. |
 | QR-10 | Transport isolation | Unit/integration tests use fake socket/model ports and require no WhatsApp login or OpenAI network call. |
+| QR-11 | Signal credential log safety | A reproducible install-time patch removes dependency lifecycle logs that serialize Signal session objects; clean installation fails if the expected dependency source no longer matches. |
 
 ## Scope constraints
 

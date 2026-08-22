@@ -3,9 +3,12 @@ export interface StockConversationTurn {
   readonly content: string;
 }
 
+export type ConversationMode = 'NORMAL' | 'STOCK';
+
 export interface StockConversationRequest {
   readonly ownerJid: string;
-  readonly portfolioContext: string;
+  readonly mode: ConversationMode;
+  readonly portfolioContext?: string;
   readonly history: readonly StockConversationTurn[];
 }
 
