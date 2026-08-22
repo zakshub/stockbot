@@ -20,11 +20,12 @@ and its acceptance criteria first.
 8. [07-test-plan.md](07-test-plan.md) — verification and acceptance test matrix
 9. [08-operations-and-security.md](08-operations-and-security.md) — configuration, PM2, backup, security
 10. [09-implementation-plan.md](09-implementation-plan.md) — build sequence and completion gate
-11. [10-baileys-openai-integration.md](10-baileys-openai-integration.md) — owner-only Baileys transport, activation, delivery, and stock-domain AI conversation
+11. [10-baileys-openai-integration.md](10-baileys-openai-integration.md) — Baileys transport, sender classes, activation, delivery, and stock-domain AI conversation
 12. [11-next-session-checklist.md](11-next-session-checklist.md) — ordered operator checklist and acceptance evidence for the next session
 13. [12-furqan-personality-and-mode-contract.md](12-furqan-personality-and-mode-contract.md) — distilled private personality, normal conversation, and isolated stock-guru behavior
 14. [13-vps-24x7-deployment-runbook.md](13-vps-24x7-deployment-runbook.md) — hardened single-instance Ubuntu/PM2 deployment and recovery procedure
 15. [14-multimodal-and-dual-model-contract.md](14-multimodal-and-dual-model-contract.md) — owner-only voice/image/video handling, image generation, and bounded Grok/OpenAI routing
+16. [15-owner-persona-and-public-access-contract.md](15-owner-persona-and-public-access-contract.md) — Sabeen/Furqan owner modes, provider routing, and restricted public text access
 
 ## Decision summary
 
@@ -35,9 +36,9 @@ and its acceptance criteria first.
 - The bot never places, queues, or simulates a broker order.
 - Predictions are transparent heuristic estimates. They are not calibrated forecasts
   and use no certainty language.
-- The production WhatsApp adapter is Baileys, linked to the dedicated bot number and
-  restricted to the configured owner. HTTP remains health/local-test infrastructure.
-- Normal free-form WhatsApp conversation uses Grok when configured; `init stock` mode uses
-  OpenAI. Cross-provider review is explicit and bounded, never an open-ended model loop.
+- The production WhatsApp adapter is Baileys, linked to the dedicated bot number. Owner
+  privileges stay restricted; optional public access is direct-text-only.
+- Owner Sabeen conversation uses Grok; owner/public Furqan and `init stock` use OpenAI.
+  Cross-provider review is explicit and bounded, never an open-ended model loop.
 - Timestamps are stored as UTC ISO-8601 strings; trading/session dates are derived in
   the configured `APP_TIME_ZONE` (default `Asia/Karachi`).

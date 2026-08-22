@@ -77,10 +77,15 @@ describe('ActivatedStockAssistantHandler', () => {
     );
   });
 
-  it('returns only the Furqan public identity for name or provider questions', async () => {
-    expect(await handler.handle({ senderId: OWNER, text: 'What is your name?' })).toBe('Furqan');
-    expect(await handler.handle({ senderId: OWNER, text: 'Are you ChatGPT or Grok?' })).toBe('Furqan');
-    expect(await handler.handle({ senderId: OWNER, text: 'آپ کا نام کیا ہے؟' })).toBe('Furqan');
+  it('uses the active owner persona identity without revealing a provider', async () => {
+    expect(await handler.handle({ senderId: OWNER, text: 'What is your name?' }))
+      .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
+    expect(await handler.handle({ senderId: OWNER, text: 'Are you ChatGPT or Grok?' }))
+      .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
+    expect(await handler.handle({ senderId: OWNER, text: 'آپ کا نام کیا ہے؟' }))
+      .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
+    expect(await handler.handle({ senderId: OWNER, text: 'init furqan' })).toBe('Furqan mode active hai.');
+    expect(await handler.handle({ senderId: OWNER, text: 'Who are you?' })).toBe('Furqan');
     expect(modelRequests).toEqual([]);
   });
 
@@ -98,14 +103,14 @@ describe('ActivatedStockAssistantHandler', () => {
     });
     const response = await redactingHandler.handle({ senderId: OWNER, text: 'salam' });
     expect(response).not.toMatch(/openai|chatgpt|xai|grok|gpt-5/i);
-    expect(response).toContain('Furqan');
+    expect(response).toContain('Sabeen');
   });
 
   it('uses the normal personality before activation without portfolio context', async () => {
     const response = await handler.handle({ senderId: OWNER, text: 'yar aaj ka plan short rakho' });
     expect(response).toContain('local snapshot');
     expect(modelRequests).toHaveLength(1);
-    expect(modelRequests[0]).toMatchObject({ mode: 'NORMAL' });
+    expect(modelRequests[0]).toMatchObject({ mode: 'SABEEN' });
     expect(modelRequests[0]).not.toHaveProperty('portfolioContext');
   });
 
@@ -134,9 +139,7 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(modelRequests[0]?.history.at(-1)).toMatchObject({ role: 'user' });
     expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
 
-    expect(await handler.handle({ senderId: OWNER, text: 'deactivate stock' })).toContain(
-      'history clear',
-    );
+    expect(await handler.handle({ senderId: OWNER, text: 'deactivate stock' })).toContain('Sabeen');
     expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
     expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive).toBe(
       false,
@@ -148,6 +151,60 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
     await handler.handle({ senderId: OWNER, text: 'init stock' });
     expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
+  });
+
+  it('persists owner Sabeen/Furqan selection and clears history on each switch', async () => {
+    expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').ownerPersona)
+      .toBe('SABEEN');
+    await handler.handle({ senderId: OWNER, text: 'hello' });
+    expect(database.assistantMessages.listRecent(OWNER, 10)).toHaveLength(2);
+    expect(await handler.handle({ senderId: OWNER, text: 'init furqan' })).toContain('Furqan');
+    expect(database.assistantMessages.listRecent(OWNER, 10)).toEqual([]);
+    expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').ownerPersona)
+      .toBe('FURQAN');
+    await handler.handle({ senderId: OWNER, text: 'hello again' });
+    expect(modelRequests.at(-1)?.mode).toBe('FURQAN');
+    expect(await handler.handle({ senderId: OWNER, text: 'init sabeen' })).toContain('Sabeen');
+    expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').ownerPersona)
+      .toBe('SABEEN');
+  });
+
+  it('routes enabled public text to isolated Furqan mode and blocks every privileged topic', async () => {
+    const publicHandler = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'must-not-run'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      publicRepliesEnabled: true,
+      languageModel: {
+        async respond(request) {
+          modelRequests.push(request);
+          return 'Professional public reply';
+        },
+      },
+    });
+    const stranger = '923001111111@s.whatsapp.net';
+    expect(await publicHandler.handle({ senderId: stranger, text: 'salam' }))
+      .toBe('Professional public reply');
+    expect(modelRequests.at(-1)).toMatchObject({ mode: 'PUBLIC', ownerJid: stranger });
+    expect(database.assistantMessages.listRecent(stranger, 10)).toHaveLength(2);
+    const callsBeforeRestricted = modelRequests.length;
+    expect(await publicHandler.handle({ senderId: stranger, text: 'init stock' }))
+      .toContain('available nahi');
+    expect(await publicHandler.handle({ senderId: stranger, text: 'EFERT ka portfolio dikhao' }))
+      .toContain('available nahi');
+    expect(modelRequests).toHaveLength(callsBeforeRestricted);
+    expect(database.assistantState.getOrCreate(OWNER, '2026-08-21T07:00:00.000Z').stockModeActive)
+      .toBe(false);
+    for (let index = 0; index < 5; index += 1) {
+      await publicHandler.handle({ senderId: stranger, text: `ordinary message ${index}` });
+    }
+    expect(modelRequests).toHaveLength(6);
+    expect(await publicHandler.handle({ senderId: stranger, text: 'one more ordinary message' }))
+      .toContain('Ek minute baad');
+    expect(modelRequests).toHaveLength(6);
   });
 
   it('provides mode-specific fallback when no language model is configured', async () => {

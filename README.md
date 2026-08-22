@@ -1,10 +1,10 @@
 # psx-signalbot
 
-`psx-signalbot` is a strict TypeScript/Node.js single-owner PSX portfolio assistant named
-**Furqan**. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
+`psx-signalbot` is a strict TypeScript/Node.js PSX portfolio assistant with one privileged
+owner. It uses a dedicated Baileys-linked WhatsApp account, persists state in SQLite, produces
 portfolio/buy/sell tables, records transparent heuristic direction estimates, and
-reviews them against manually recorded closes. Normal owner chat uses Grok with Furqan's
-reviewed personality contract. After the owner sends `init stock`, isolated stock-guru
+reviews them against manually recorded closes. Owner Sabeen chat uses Grok; owner Furqan,
+restricted public chat, and stock mode use OpenAI. After the owner sends `init stock`, isolated stock-guru
 mode uses the OpenAI Responses API with bounded local context. Owner voice notes, JPEG/PNG
 images, short videos, and explicit image-generation prompts are supported.
 
@@ -25,7 +25,7 @@ The complete implementation contracts are in [docs/README.md](docs/README.md).
 - A dedicated WhatsApp account, configured only in the local `.env`, able to scan a Linked Devices QR
 - The sole owner WhatsApp number, configured only in the local `.env`
 - An OpenAI API key with billing/usage limits configured for free-form conversation
-- An xAI API key for Grok normal conversation (OpenAI is the fallback when it is absent)
+- An xAI API key for owner-only Sabeen conversation
 
 ## Install and configure
 
@@ -51,15 +51,19 @@ Defaults:
 | `PORT` | `3000` | HTTP bridge port (1–65,535) |
 | `MAX_BODY_BYTES` | `16384` | maximum request body (1–1,048,576) |
 | `WHATSAPP_BOT_NUMBER` | required, no public default | dedicated account identity check |
-| `WHATSAPP_ALLOWED_NUMBERS` | required, no public default | sole initial owner; comma separated only when explicitly expanded |
+| `WHATSAPP_ALLOWED_NUMBERS` | required, no public default | first number is the sole privileged owner |
+| `WHATSAPP_PUBLIC_REPLIES_ENABLED` | `false` | allow restricted text-only OpenAI/Furqan replies to other direct numbers |
+| `WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE` | `6` | per-public-number OpenAI conversation limit (1–60) |
 | `WHATSAPP_AUTH_DIR` | `./data/whatsapp-auth` | persistent secret linked-device state |
 | `WHATSAPP_RECONNECT_MAX_MS` | `60000` | reconnect delay ceiling |
 | `FURQAN_OPENAI_API_KEY` | none | dedicated project secret for natural stock conversation |
-| `FURQAN_XAI_API_KEY` | none | xAI secret for normal Grok conversation |
+| `FURQAN_XAI_API_KEY` | none | xAI secret for owner Sabeen conversation |
 | `FURQAN_PUBLIC_NAME` | `Furqan` | only user-facing assistant identity |
 | `STOCK_ACTIVATION_COMMAND` | `init stock` | exact owner-only stock-mode activation phrase |
 | `NORMAL_CONVERSATION_PROVIDER` | `XAI` | enforced normal final-response provider |
 | `STOCK_CONVERSATION_PROVIDER` | `OPENAI` | enforced stock final-response provider |
+| `OWNER_DEFAULT_PERSONA` | `SABEEN` | enforced fresh-database owner persona |
+| `SABEEN_PERSONALITY_PATH` | `./docs/personality/owner/runtime-profile.md` | reviewed compact owner persona profile |
 | `OPENAI_MODEL` | `gpt-5.4-mini` | configurable Responses API model |
 | `OPENAI_TIMEOUT_MS` | `30000` | model request timeout |
 | `OPENAI_MAX_OUTPUT_TOKENS` | `800` | model response ceiling |
@@ -167,12 +171,16 @@ scanned, the process refuses to handle messages.
 From the owner number configured in `.env`, send:
 
 ```text
+init sabeen
+init furqan
 init stock
 portfolio
 ```
 
-Every other number, groups, statuses, broadcasts, and messages sent by the bot account
-itself receive no reply. Their media is not downloaded.
+When public replies are enabled, other direct phone numbers receive professional Furqan
+through OpenAI for ordinary text only. Their media is not downloaded; persona/stock commands,
+portfolio state, and stock expertise remain owner-only. Groups, statuses, broadcasts,
+unresolved LIDs, and messages sent by the bot account receive no reply.
 
 Multimodal owner tests:
 
@@ -207,6 +215,8 @@ health endpoint to loopback unless a protected monitoring proxy requires otherwi
 ## Commands
 
 ```text
+init sabeen
+init furqan
 init stock
 deactive stock
 help
@@ -226,13 +236,14 @@ review today
 
 Important semantics:
 
-- Normal owner conversation is available before activation when the xAI key is configured.
-- Grok is primary for normal conversation when the xAI key is configured. OpenAI remains
-  primary for active-stock conversation and handles transcription/image generation.
-- The public identity is only `Furqan`; internal provider/model names are not disclosed in
-  user-facing identity answers. Normal mode provides no stock/PSX analysis before `init stock`.
-- `init stock` is the only owner activation command and a persistent specialist-mode gate. Every activation or
-  deactivation clears conversational history so normal and stock contexts do not mix.
+- A fresh owner state is Sabeen. `init sabeen` selects Sabeen/Grok; `init furqan` selects
+  professional Furqan/OpenAI. Both keep stock capability hidden and inactive.
+- OpenAI is primary for active-stock conversation, public Furqan text, transcription, and
+  image generation. Grok is never used for a non-owner sender.
+- The active owner identity is `Sabeen` in Sabeen mode and `Furqan` otherwise. Internal
+  provider/model names are not disclosed.
+- `init stock` is the owner-only persistent specialist gate. Every persona/stock transition
+  clears owner history so contexts do not mix.
 - `cash` and `buying power` are independent user-reported state.
 - `update` sets an absolute holding state and journals a manual adjustment. Quantity
   zero with average zero removes the holding.
@@ -327,7 +338,7 @@ file during active WAL writes can produce an inconsistent backup.
 - Baileys is unofficial and may break, log out, or face account restrictions when
   WhatsApp Web changes. No usage pattern is represented as ban-proof.
 - Free-form responses depend on the configured OpenAI API key, account quota, model
-  availability, and network. Normal Grok responses also depend on xAI availability.
+availability, and network. Sabeen responses also depend on xAI availability.
   Deterministic commands remain local.
 - Video understanding samples frames and transcribes available audio through local FFmpeg;
   it can miss events between samples and is unavailable when FFmpeg is missing.

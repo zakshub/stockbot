@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { SignalBotCommandHandler } from './signalBotCommandHandler.js';
 import { ActivatedStockAssistantHandler } from './activatedStockAssistantHandler.js';
 import type { TextMessageHandler } from './ports/textMessageHandler.js';
@@ -33,6 +34,11 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     throw new Error('At least one WhatsApp owner number must be configured');
   }
   const ownerJid = phoneNumberToJid(primaryOwner);
+  const sabeenProfile = readFileSync(config.sabeenPersonalityPath, 'utf8').trim();
+  if (sabeenProfile === '') {
+    database.close();
+    throw new Error('Sabeen personality profile is empty');
+  }
   const openAiLanguageModel =
     config.openAiApiKey === undefined
       ? undefined
@@ -43,6 +49,7 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           maxOutputTokens: config.openAiMaxOutputTokens,
           publicName: config.assistantPublicName,
           stockActivationCommand: config.stockActivationCommand,
+          sabeenProfile,
         });
   const grokLanguageModel =
     config.xAiApiKey === undefined
@@ -54,6 +61,7 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
           maxOutputTokens: config.openAiMaxOutputTokens,
           publicName: config.assistantPublicName,
           stockActivationCommand: config.stockActivationCommand,
+          sabeenProfile,
         });
   const languageModel =
     openAiLanguageModel === undefined && grokLanguageModel === undefined
@@ -72,6 +80,8 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     ...(languageModel === undefined ? {} : { languageModel }),
     publicName: config.assistantPublicName,
     stockActivationCommand: config.stockActivationCommand,
+    publicRepliesEnabled: config.whatsappPublicRepliesEnabled,
+    publicMaximumMessagesPerMinute: config.whatsappPublicMaximumMessagesPerMinute,
   });
   const openAiMediaService =
     config.openAiApiKey === undefined

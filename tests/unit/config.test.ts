@@ -17,6 +17,8 @@ describe('loadConfig', () => {
       maxBodyBytes: 16_384,
       whatsappExpectedBotNumber: '923001234567',
       whatsappAllowedNumbers: ['923007654321'],
+      whatsappPublicRepliesEnabled: false,
+      whatsappPublicMaximumMessagesPerMinute: 6,
       openAiModel: 'gpt-5.4-mini',
       openAiTranscriptionModel: 'gpt-transcribe',
       openAiImageModel: 'gpt-image-2',
@@ -25,6 +27,7 @@ describe('loadConfig', () => {
       stockActivationCommand: 'init stock',
       normalConversationProvider: 'XAI',
       stockConversationProvider: 'OPENAI',
+      ownerDefaultPersona: 'SABEEN',
       mediaImageMaximumBytes: 10_485_760,
       mediaAudioMaximumBytes: 20_971_520,
       mediaVideoMaximumBytes: 41_943_040,
@@ -44,6 +47,9 @@ describe('loadConfig', () => {
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, VIDEO_MAX_FRAMES: '31' }, 'VIDEO_MAX_FRAMES'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, STOCK_ACTIVATION_COMMAND: 'active stock' }, 'STOCK_ACTIVATION_COMMAND'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, NORMAL_CONVERSATION_PROVIDER: 'OPENAI' }, 'NORMAL_CONVERSATION_PROVIDER'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_REPLIES_ENABLED: 'yes' }, 'WHATSAPP_PUBLIC_REPLIES_ENABLED'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE: '61' }, 'WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, OWNER_DEFAULT_PERSONA: 'FURQAN' }, 'OWNER_DEFAULT_PERSONA'],
   ] as const)('rejects invalid environment bounds: %o', (environment, field) => {
     expect(() => loadConfig(environment)).toThrow(ConfigurationError);
     expect(() => loadConfig(environment)).toThrow(field);

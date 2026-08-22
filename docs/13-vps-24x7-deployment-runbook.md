@@ -228,8 +228,8 @@ Expected:
 7. A JPEG/PNG screenshot with a caption receives a visual explanation.
 8. `pic banao rainy Karachi at night` returns one image.
 9. A short MP4 receives a response labeled as sampled-frame/audio analysis.
-10. Any unapproved number, group, status, or bot-sent message receives no reply and its
-    media is not downloaded.
+10. Public direct text receives restricted Furqan/OpenAI only when enabled. Public media is
+    not downloaded; groups, statuses, bot-sent messages, and unresolved senders receive no reply.
 
 Then switch the primary phone to airplane mode for a short controlled test. The linked VPS
 session should continue because companion devices connect independently. Turn the phone back

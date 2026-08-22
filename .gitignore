@@ -13,3 +13,6 @@ data/whatsapp-auth/
 tmp/
 docs/personality/*
 !docs/personality/README.md
+!docs/personality/owner/
+docs/personality/owner/*
+!docs/personality/owner/runtime-profile.md

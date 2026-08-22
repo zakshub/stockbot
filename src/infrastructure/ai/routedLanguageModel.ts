@@ -36,14 +36,13 @@ export class RoutedLanguageModel implements StockLanguageModel {
 
   public async respond(request: StockConversationRequest): Promise<string> {
     const primary =
-      request.mode === 'STOCK'
-        ? this.options.openAi
-        : (this.options.grok ?? this.options.openAi);
+      request.mode === 'SABEEN' ? this.options.grok : this.options.openAi;
     if (primary === undefined) {
       throw new Error(`${request.mode} conversation provider is not configured`);
     }
 
     const shouldConsult =
+      request.mode === 'SABEEN' &&
       CONSULTATION_PATTERN.test(latestOwnerText(request)) &&
       this.options.openAi !== undefined &&
       this.options.grok !== undefined;
@@ -51,7 +50,7 @@ export class RoutedLanguageModel implements StockLanguageModel {
       return primary.respond(request);
     }
 
-    const reviewer = request.mode === 'STOCK' ? this.options.grok : this.options.openAi;
+    const reviewer = this.options.openAi;
     let reviewerNotes: string | undefined;
     try {
       reviewerNotes = (await reviewer.respond(advisorRequest(request))).trim() || undefined;

@@ -57,8 +57,12 @@ export class FurqanWhatsAppHandler implements WhatsAppMessageHandler {
   }
 
   public async handle(message: IncomingWhatsAppMessage): Promise<WhatsAppHandlerResponse> {
-    if (normalizeWhatsAppJid(message.senderId) !== this.ownerJid) {
-      return '';
+    const isOwner = normalizeWhatsAppJid(message.senderId) === this.ownerJid;
+    if (!isOwner) {
+      if (message.media !== undefined) {
+        return this.options.textHandler.handleMediaConversation(message, '');
+      }
+      return this.options.textHandler.handle(message);
     }
     if (message.media !== undefined) {
       return this.handleMedia(message);

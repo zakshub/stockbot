@@ -11,6 +11,7 @@ import type {
   NewPredictionReview,
   NewStockSnapshot,
   NewTradeJournalEntry,
+  OwnerPersona,
   PredictionResult,
   PredictionReview,
   ProcessedMessage,
@@ -69,6 +70,7 @@ export interface UnitOfWork {
 export interface AssistantStateRepository {
   getOrCreate(ownerJid: string, now: string): AssistantState;
   setStockModeActive(ownerJid: string, active: boolean, now: string): AssistantState;
+  setOwnerPersona(ownerJid: string, persona: OwnerPersona, now: string): AssistantState;
 }
 
 export interface AssistantMessageRepository {

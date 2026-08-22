@@ -266,6 +266,15 @@ const migrations: readonly Migration[] = [
         ON processed_messages(status, updated_at, message_key);
     `,
   },
+  {
+    version: 4,
+    name: 'owner_persona_mode',
+    sql: `
+      ALTER TABLE assistant_state
+      ADD COLUMN owner_persona TEXT NOT NULL DEFAULT 'SABEEN'
+        CHECK (owner_persona IN ('SABEEN', 'FURQAN'));
+    `,
+  },
 ];
 
 function ensureMigrationTable(database: Database.Database): void {

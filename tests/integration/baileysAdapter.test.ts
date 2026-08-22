@@ -128,6 +128,7 @@ describe('BaileysWhatsAppAdapter', () => {
         authDirectory: 'unused',
         expectedBotNumber: '03001234567',
         allowedNumbers: ['03007654321'],
+        publicRepliesEnabled: false,
         reconnectMaximumMs: 60_000,
         socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
         mediaDownloader: async () => {
@@ -160,6 +161,54 @@ describe('BaileysWhatsAppAdapter', () => {
     expect(database.processedMessages.find('923001111111@s.whatsapp.net:bad-media')).toBeUndefined();
   });
 
+  it('accepts public text when enabled but never downloads public media', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
+    let downloads = 0;
+    const seenMediaBytes: number[] = [];
+    adapter = new BaileysWhatsAppAdapter(
+      {
+        async handle(message) {
+          seenMediaBytes.push(message.media?.data.byteLength ?? -1);
+          return message.media === undefined ? 'public text reply' : 'public media rejected';
+        },
+      },
+      database.processedMessages,
+      {
+        authDirectory: 'unused',
+        expectedBotNumber: '03001234567',
+        allowedNumbers: ['03007654321'],
+        publicRepliesEnabled: true,
+        reconnectMaximumMs: 60_000,
+        socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+        mediaDownloader: async () => {
+          downloads += 1;
+          return Buffer.from('must-not-download');
+        },
+      },
+    );
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        inbound('923001111111@s.whatsapp.net', 'public-text', 'hello'),
+        {
+          key: { remoteJid: '923001111111@s.whatsapp.net', id: 'public-media', fromMe: false },
+          message: { imageMessage: { mimetype: 'image/jpeg' } },
+        },
+      ],
+    });
+    await settle();
+
+    expect(downloads).toBe(0);
+    expect(seenMediaBytes).toEqual([-1, 0]);
+    expect(socket.sent).toEqual([
+      { jid: '923001111111@s.whatsapp.net', text: 'public text reply' },
+      { jid: '923001111111@s.whatsapp.net', text: 'public media rejected' },
+    ]);
+  });
+
   it('replies only to the owner and executes a duplicate event once', async () => {
     database = createDatabaseContext(':memory:');
     const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
@@ -174,6 +223,7 @@ describe('BaileysWhatsAppAdapter', () => {
       authDirectory: 'unused',
       expectedBotNumber: '03001234567',
       allowedNumbers: ['03007654321'],
+      publicRepliesEnabled: false,
       reconnectMaximumMs: 60_000,
       socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
       now: () => new Date('2026-08-21T07:00:00.000Z'),
@@ -224,6 +274,7 @@ describe('BaileysWhatsAppAdapter', () => {
         authDirectory: 'unused',
         expectedBotNumber: '03001234567',
         allowedNumbers: ['03007654321'],
+        publicRepliesEnabled: false,
         reconnectMaximumMs: 60_000,
         socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
       },
@@ -247,6 +298,7 @@ describe('BaileysWhatsAppAdapter', () => {
         authDirectory: 'unused',
         expectedBotNumber: '03001234567',
         allowedNumbers: ['03007654321'],
+        publicRepliesEnabled: false,
         reconnectMaximumMs: 60_000,
         socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
       },

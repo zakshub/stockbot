@@ -51,7 +51,7 @@ Exit gate:
 - Inspect output for probability cap, all reasoning, aggregate budget, no-execution
   behavior, and unsafe certainty language.
 
-## Phase 6 — owner-only Baileys and Furqan conversation
+## Phase 6 — Baileys sender classes and persona conversation
 
 - Freeze the identity, activation, delivery, privacy, and model contract in
   `10-baileys-openai-integration.md` before integration edits.

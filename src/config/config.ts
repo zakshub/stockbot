@@ -11,6 +11,8 @@ export interface AppConfig {
   readonly whatsappAuthDirectory: string;
   readonly whatsappExpectedBotNumber: string;
   readonly whatsappAllowedNumbers: readonly string[];
+  readonly whatsappPublicRepliesEnabled: boolean;
+  readonly whatsappPublicMaximumMessagesPerMinute: number;
   readonly whatsappReconnectMaximumMs: number;
   readonly openAiApiKey?: string;
   readonly openAiModel: string;
@@ -25,6 +27,8 @@ export interface AppConfig {
   readonly stockActivationCommand: string;
   readonly normalConversationProvider: 'XAI';
   readonly stockConversationProvider: 'OPENAI';
+  readonly ownerDefaultPersona: 'SABEEN';
+  readonly sabeenPersonalityPath: string;
   readonly mediaImageMaximumBytes: number;
   readonly mediaAudioMaximumBytes: number;
   readonly mediaVideoMaximumBytes: number;
@@ -85,6 +89,14 @@ function parseFixedValue<TExpected extends string>(
   return expected;
 }
 
+function parseBoolean(value: string | undefined, fallback: boolean, name: string): boolean {
+  if (value === undefined || value.trim() === '') return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  throw new ConfigurationError(`${name} must be true or false`);
+}
+
 function parsePhoneNumber(value: string, name: string): string {
   const digits = value.replace(/[^0-9]/g, '');
   const normalized = digits.startsWith('0') ? `92${digits.slice(1)}` : digits;
@@ -113,6 +125,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const timeZone = validateTimeZone(environment.APP_TIME_ZONE?.trim() || 'Asia/Karachi');
   const host = environment.HOST?.trim() || '127.0.0.1';
   const authDirectoryValue = environment.WHATSAPP_AUTH_DIR?.trim() || './data/whatsapp-auth';
+  const sabeenPersonalityPathValue =
+    environment.SABEEN_PERSONALITY_PATH?.trim() ||
+    './docs/personality/owner/runtime-profile.md';
   const apiKey = environment.FURQAN_OPENAI_API_KEY?.trim();
   const xAiApiKey = environment.FURQAN_XAI_API_KEY?.trim();
 
@@ -134,6 +149,17 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       'WHATSAPP_BOT_NUMBER',
     ),
     whatsappAllowedNumbers: parseAllowedNumbers(environment.WHATSAPP_ALLOWED_NUMBERS),
+    whatsappPublicRepliesEnabled: parseBoolean(
+      environment.WHATSAPP_PUBLIC_REPLIES_ENABLED,
+      false,
+      'WHATSAPP_PUBLIC_REPLIES_ENABLED',
+    ),
+    whatsappPublicMaximumMessagesPerMinute: parseBoundedPositiveInteger(
+      environment.WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE,
+      6,
+      'WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE',
+      60,
+    ),
     whatsappReconnectMaximumMs: parseBoundedPositiveInteger(
       environment.WHATSAPP_RECONNECT_MAX_MS,
       60_000,
@@ -189,6 +215,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       'STOCK_CONVERSATION_PROVIDER',
       'OPENAI',
     ),
+    ownerDefaultPersona: parseFixedValue(
+      environment.OWNER_DEFAULT_PERSONA,
+      'SABEEN',
+      'OWNER_DEFAULT_PERSONA',
+      'SABEEN',
+    ),
+    sabeenPersonalityPath: resolve(sabeenPersonalityPathValue),
     mediaImageMaximumBytes: parseBoundedPositiveInteger(
       environment.MEDIA_IMAGE_MAX_BYTES,
       10 * 1_048_576,

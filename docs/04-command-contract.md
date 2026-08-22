@@ -17,6 +17,14 @@
 
 ## Commands
 
+### `init sabeen`
+
+Owner-only transport command. Selects Sabeen/Grok, disables stock mode, and clears owner history.
+
+### `init furqan`
+
+Owner-only transport command. Selects professional Furqan/OpenAI, disables stock mode, and clears owner history.
+
 ### `init stock`
 
 Owner-only transport command. Persistently activates deterministic commands and

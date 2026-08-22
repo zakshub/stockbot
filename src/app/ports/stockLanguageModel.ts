@@ -8,7 +8,7 @@ export interface ConversationImage {
   readonly mimeType: 'image/jpeg' | 'image/png';
 }
 
-export type ConversationMode = 'NORMAL' | 'STOCK';
+export type ConversationMode = 'SABEEN' | 'FURQAN' | 'PUBLIC' | 'STOCK';
 
 export interface StockConversationRequest {
   readonly ownerJid: string;

@@ -5,7 +5,7 @@ Status: ready for operator session
 
 ## Session objective
 
-Bring Furqan online on the dedicated WhatsApp account, verify the owner-only security
+Bring the service online on the dedicated WhatsApp account, verify owner privileges and public restrictions,
 boundary, and complete the first controlled end-to-end stock-assistant test. No trade
 execution or guaranteed prediction claims are in scope.
 
@@ -44,7 +44,8 @@ execution or guaranteed prediction claims are in scope.
 - [ ] Send a direct message from a non-owner number.
 - [ ] Send a group message that mentions the bot.
 - [ ] Send a normal stock message from the configured owner before activation.
-- Expected result: no reply is sent to non-owner or group messages; inactive-mode behavior matches the activation contract.
+- Expected result: enabled public direct text gets restricted Furqan/OpenAI; public media,
+  init commands, portfolio commands, groups, and non-direct sources get no privileged processing.
 
 ### 6. Activate Furqan from the owner account
 
@@ -96,9 +97,9 @@ execution or guaranteed prediction claims are in scope.
 
 ## Definition of done
 
-The next session is complete only when the owner can activate Furqan, run deterministic
+The next session is complete only when the owner can switch Sabeen/Furqan/stock, run deterministic
 portfolio commands, hold a constrained stock-domain conversation, restart the process
-without losing state, and demonstrate that non-owner and group messages receive no reply.
+without losing state, and demonstrate that public text is restricted while groups remain ignored.
 
 ## Deferred targets
 

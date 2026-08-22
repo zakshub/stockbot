@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  ConversationMode,
   StockConversationRequest,
   StockLanguageModel,
 } from '../../src/app/ports/stockLanguageModel';
 import { RoutedLanguageModel } from '../../src/infrastructure/ai/routedLanguageModel';
 
-function request(mode: 'NORMAL' | 'STOCK', text: string): StockConversationRequest {
+function request(mode: ConversationMode, text: string): StockConversationRequest {
   return {
     ownerJid: '923007654321@s.whatsapp.net',
     mode,
@@ -15,7 +16,7 @@ function request(mode: 'NORMAL' | 'STOCK', text: string): StockConversationReque
 }
 
 describe('RoutedLanguageModel', () => {
-  it('uses Grok for normal chat and OpenAI for stock chat', async () => {
+  it('uses Grok only for Sabeen and OpenAI for Furqan, public, and stock chat', async () => {
     const calls: string[] = [];
     const openAi: StockLanguageModel = {
       async respond() { calls.push('openai'); return 'openai'; },
@@ -25,28 +26,37 @@ describe('RoutedLanguageModel', () => {
     };
     const router = new RoutedLanguageModel({ openAi, grok });
 
-    expect(await router.respond(request('NORMAL', 'salam'))).toBe('grok');
+    expect(await router.respond(request('SABEEN', 'salam'))).toBe('grok');
+    expect(await router.respond(request('FURQAN', 'salam'))).toBe('openai');
+    expect(await router.respond(request('PUBLIC', 'salam'))).toBe('openai');
     expect(await router.respond(request('STOCK', 'EFERT risk?'))).toBe('openai');
-    expect(calls).toEqual(['grok', 'openai']);
+    expect(calls).toEqual(['grok', 'openai', 'openai', 'openai']);
   });
 
-  it('consults once only on an explicit second-opinion phrase and keeps the primary final', async () => {
+  it('allows one OpenAI review only for explicit Sabeen consultation', async () => {
     const openAiRequests: StockConversationRequest[] = [];
     const grokRequests: StockConversationRequest[] = [];
     const openAi: StockLanguageModel = {
       async respond(value) {
         openAiRequests.push(value);
-        return value.reviewerNotes === undefined ? 'openai-review' : 'openai-final';
+        return 'openai-review';
       },
     };
     const grok: StockLanguageModel = {
-      async respond(value) { grokRequests.push(value); return 'grok-review'; },
+      async respond(value) {
+        grokRequests.push(value);
+        return value.reviewerNotes === undefined ? 'grok-unreviewed' : 'grok-final';
+      },
     };
     const router = new RoutedLanguageModel({ openAi, grok });
 
-    expect(await router.respond(request('STOCK', 'EFERT ko double check karo'))).toBe('openai-final');
+    expect(await router.respond(request('SABEEN', 'is plan ko double check karo'))).toBe('grok-final');
     expect(grokRequests).toHaveLength(1);
     expect(openAiRequests).toHaveLength(1);
-    expect(openAiRequests[0]?.reviewerNotes).toBe('grok-review');
+    expect(grokRequests[0]?.reviewerNotes).toBe('openai-review');
+
+    expect(await router.respond(request('STOCK', 'EFERT ko double check karo'))).toBe('openai-review');
+    expect(grokRequests).toHaveLength(1);
+    expect(openAiRequests).toHaveLength(2);
   });
 });

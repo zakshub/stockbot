@@ -7,6 +7,7 @@ export interface XAiLanguageModelOptions {
   readonly maxOutputTokens: number;
   readonly publicName: string;
   readonly stockActivationCommand: string;
+  readonly sabeenProfile: string;
 }
 
 export class XAiLanguageModel extends OpenAiCompatibleLanguageModel {

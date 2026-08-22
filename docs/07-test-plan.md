@@ -25,13 +25,13 @@
 
 ### Multimodal/provider boundaries
 
-- Unauthorized audio/image/video never invokes a downloader or provider.
+- Public audio/image/video never invokes a downloader or provider.
 - Voice transcript is conversational input and cannot execute a state-changing command.
 - JPEG/PNG data reaches the correct mode with no raw bytes stored in history.
 - Unsupported/oversized media returns a scoped response without a provider call.
 - Video input supplies bounded frames, optional transcript, and a sampling disclosure.
 - Explicit image-generation syntax returns one image; ordinary text remains text.
-- Normal mode selects Grok, stock mode selects OpenAI, and consultation requires an
+- Sabeen selects Grok; owner/public Furqan and stock select OpenAI; consultation requires an
   explicit trigger and performs no more than two total provider calls.
 
 ### Smoke

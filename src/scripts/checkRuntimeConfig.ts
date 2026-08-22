@@ -16,6 +16,8 @@ function main(): void {
   console.log(
     `Allowed owner endings: ${config.whatsappAllowedNumbers.map(lastFour).join(', ')}`,
   );
+  console.log(`Public text replies enabled: ${config.whatsappPublicRepliesEnabled ? 'YES' : 'NO'}`);
+  console.log(`Public messages/minute/sender: ${config.whatsappPublicMaximumMessagesPerMinute}`);
   console.log(`OpenAI model: ${config.openAiModel}`);
   console.log(`OpenAI API key configured: ${config.openAiApiKey === undefined ? 'NO' : 'YES'}`);
   console.log(`xAI model: ${config.xAiModel}`);
@@ -24,6 +26,8 @@ function main(): void {
   console.log(`Stock activation command: ${config.stockActivationCommand}`);
   console.log(`Normal conversation provider: ${config.normalConversationProvider}`);
   console.log(`Stock conversation provider: ${config.stockConversationProvider}`);
+  console.log(`Owner default persona: ${config.ownerDefaultPersona}`);
+  console.log(`Sabeen personality profile: ${config.sabeenPersonalityPath}`);
   console.log(`FFmpeg executable: ${config.ffmpegPath}`);
 }
 

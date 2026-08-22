@@ -130,4 +130,35 @@ describe('FurqanWhatsAppHandler', () => {
     expect(requests[0]?.history.at(-1)?.content).toContain('sampled frames');
     expect(requests[0]?.history.at(-1)?.content).toContain('speaker says OGDC');
   });
+
+  it('keeps public senders text-only without invoking media services', async () => {
+    let transcriptions = 0;
+    const publicActivated = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'command'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      publicRepliesEnabled: true,
+      languageModel: { async respond() { return 'public model reply'; } },
+    });
+    const handler = new FurqanWhatsAppHandler({
+      ownerJid: OWNER,
+      textHandler: publicActivated,
+      imageMaximumBytes: 100,
+      audioMaximumBytes: 100,
+      videoMaximumBytes: 100,
+      transcriber: {
+        async transcribe() { transcriptions += 1; return 'must not happen'; },
+      },
+    });
+
+    expect(await handler.handle({
+      senderId: '923001111111@s.whatsapp.net',
+      text: '',
+      media: { kind: 'AUDIO', mimeType: 'audio/ogg', data: Buffer.from('voice') },
+    })).toBe('Please send a text message.');
+    expect(transcriptions).toBe(0);
+  });
 });

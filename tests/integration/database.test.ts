@@ -110,6 +110,7 @@ describe('SQLite database infrastructure', () => {
       { version: 1, name: 'initial_schema' },
       { version: 2, name: 'prediction_reasoning_integrity' },
       { version: 3, name: 'baileys_openai_runtime' },
+      { version: 4, name: 'owner_persona_mode' },
     ]);
     expect(database.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(database.pragma('busy_timeout', { simple: true })).toBe(5_000);
@@ -136,6 +137,14 @@ describe('SQLite database infrastructure', () => {
     const ownerJid = '923007654321@s.whatsapp.net';
     const state = databaseContext.assistantState.getOrCreate(ownerJid, SEED_TIME);
     expect(state.stockModeActive).toBe(false);
+    expect(state.ownerPersona).toBe('SABEEN');
+    expect(
+      databaseContext.assistantState.setOwnerPersona(
+        ownerJid,
+        'FURQAN',
+        '2026-08-21T09:00:30.000Z',
+      ).ownerPersona,
+    ).toBe('FURQAN');
     expect(
       databaseContext.assistantState.setStockModeActive(
         ownerJid,

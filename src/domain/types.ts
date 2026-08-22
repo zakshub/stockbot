@@ -156,9 +156,12 @@ export interface IncomingTextMessage {
   readonly receivedAt?: string;
 }
 
+export type OwnerPersona = 'SABEEN' | 'FURQAN';
+
 export interface AssistantState {
   readonly ownerJid: string;
   readonly stockModeActive: boolean;
+  readonly ownerPersona: OwnerPersona;
   readonly updatedAt: string;
 }
 

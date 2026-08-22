@@ -5,7 +5,7 @@ Last updated: 2026-08-22
 
 ## Objective
 
-Furqan accepts owner-only WhatsApp text, voice notes, screenshots/photos, and short videos.
+The owner accepts WhatsApp text, voice notes, screenshots/photos, and short videos.
 It can also generate one image from an explicit owner request. The existing stock activation,
 deterministic portfolio engines, and no-trade boundary remain authoritative.
 
@@ -16,42 +16,45 @@ PSX feed, or automated trade execution.
 
 | Workload | Primary provider | Fallback or reviewer |
 |---|---|---|
-| Normal text conversation | xAI Grok | OpenAI only if Grok is not configured |
+| Owner Sabeen conversation | xAI Grok | none |
+| Owner Furqan conversation | OpenAI | none |
+| Public professional Furqan text | OpenAI | none |
 | Activated stock conversation after `init stock` | OpenAI | no Grok fallback for the final stock answer |
 | Voice transcription | OpenAI transcription | none |
-| Normal image understanding | xAI Grok | OpenAI if Grok is unavailable |
+| Owner Sabeen image understanding | xAI Grok | none |
+| Owner Furqan image understanding | OpenAI | none |
 | Active-stock image understanding | OpenAI | none |
 | Image generation | OpenAI image model | none |
 | Short-video understanding | local FFmpeg extraction plus the mode's primary model | none |
 
 The OpenAI-reviewed Furqan personality and truthfulness contract is supplied to both conversation providers.
 Personality is a reviewed instruction contract, not a claim that either provider is a human.
-Normal-mode final conversation is produced by Grok. Stock-mode final conversation is produced
-by OpenAI only after the exact owner command `init stock`.
+Sabeen final conversation is produced by Grok. Owner Furqan, public Furqan, and stock-mode
+final conversation are produced by OpenAI. Stock requires the exact owner command `init stock`.
 
 ## Consultation policy
 
 Two models do not run an open-ended conversation with each other. That would increase cost,
 latency, disagreement, and failure surface rather than save tokens.
 
-Consultation is a bounded two-call reviewer flow only when the owner includes one of these
+Consultation is a bounded two-call reviewer flow only in Sabeen mode when the owner includes one of these
 intentions in a free-form message: `double check`, `second opinion`, `mashwara`, `verify`, or
 `confirm`.
 
-1. The non-primary provider receives only the latest owner request, current mode, and a compact
+1. OpenAI receives only the latest Sabeen owner request, current mode, and a compact
    local-data warning. It returns short advisory notes.
-2. The primary provider receives those advisory notes with the normal bounded history and remains
+2. Grok receives those advisory notes with the normal bounded history and remains
    responsible for the final answer.
 3. Deterministic commands never invoke either provider as a reviewer.
 4. No provider may mutate SQLite state or claim that it placed a trade.
-5. If the reviewer fails, the primary provider may answer without it. If the primary stock
-   provider fails, Furqan returns the existing safe failure response.
+5. If the Sabeen reviewer fails, Grok may answer without it. Stock, Furqan, and public modes
+   never call Grok and return their existing safe failure response if OpenAI fails.
 
 ## WhatsApp input contract
 
-Authorization is checked from WhatsApp sender metadata before media is downloaded. Messages from
-unapproved numbers, groups, statuses, broadcasts, newsletters, and the paired account itself are
-ignored without downloading their media.
+Sender class is checked from WhatsApp metadata before media is downloaded. Public direct text may
+be enabled, but public media is rejected before download. Groups, statuses, broadcasts,
+newsletters, and the paired account itself are ignored.
 
 Supported owner inputs:
 
@@ -138,15 +141,15 @@ rejected for this MVP.
 
 ## Acceptance criteria
 
-1. Unauthorized media is ignored before any downloader or model call.
+1. Public/unauthorized media is rejected before any downloader or model call.
 2. An authorized voice note is transcribed once and routed by the persisted mode.
 3. An authorized JPEG/PNG is understood by the correct primary provider.
 4. An authorized short video is represented by bounded frames plus optional transcript and all
    temporary files are cleaned up.
 5. An explicit image request returns exactly one image through Baileys.
-6. Normal free-form text uses Grok when configured; `init stock` mode free-form text uses OpenAI.
+6. Owner Sabeen text uses Grok; owner Furqan, public Furqan, and `init stock` use OpenAI.
 7. Consultation performs at most one reviewer call and one primary call, only for an explicit
    consultation phrase.
 8. Deterministic commands remain local and never call Grok or OpenAI.
-9. Owner-only, no-guarantee, no-live-data, and no-trade rules remain enforced.
+9. Owner privilege, no-guarantee, no-live-data, and no-trade rules remain enforced.
 10. Typecheck, unit/integration tests, build, and a configuration check pass without real API calls.

@@ -35,6 +35,8 @@ export interface ActivatedStockAssistantHandlerOptions {
   readonly languageModel?: StockLanguageModel;
   readonly publicName?: string;
   readonly stockActivationCommand?: string;
+  readonly publicRepliesEnabled?: boolean;
+  readonly publicMaximumMessagesPerMinute?: number;
 }
 
 function normalizePhrase(text: string): string {
@@ -49,6 +51,7 @@ function looksLikeDeterministicCommand(text: string): boolean {
 const STOCK_TOPIC_PATTERN = /(?:\b(?:psx|kse|stock|stocks|share|shares|portfolio|trading|broker|dividend|equity|equities|buy|sell|market|profit|loss|invest|investment|efert|engroh|kel|luck|mari|ogdc|pael)\b|اسٹاک|سٹاک|شیئر|حصص|پی\s*ایس\s*ایکس|مارکیٹ|خرید|فروخت|منافع|سرمایہ)/i;
 const IDENTITY_QUESTION_PATTERN = /(?:\b(?:what(?:'s|\s+is)\s+your\s+name|who\s+are\s+you|which\s+(?:ai|model|provider)|are\s+you\s+(?:chatgpt|grok)|tumhara\s+naam|aap\s+ka\s+naam|ap\s+ka\s+naam|tum\s+kaun\s+ho|aap\s+kaun\s+ho)\b|آپ\s+کا\s+نام|تمہارا\s+نام|آپ\s+کون\s+ہیں|تم\s+کون\s+ہو)/i;
 const INTERNAL_PROVIDER_PATTERN = /\b(?:openai|chatgpt|xai|grok|gpt[-\s]?[\w.-]*)\b/gi;
+const OWNER_PERSONA_COMMANDS = new Set(['init sabeen', 'init furqan']);
 
 function hideInternalProviderNames(text: string, publicName: string): string {
   return text.replace(INTERNAL_PROVIDER_PATTERN, publicName);
@@ -58,6 +61,7 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
   private readonly ownerJid: string;
   private readonly publicName: string;
   private readonly stockActivationCommand: string;
+  private readonly publicRateWindows = new Map<string, { readonly startedAt: number; readonly count: number }>();
 
   public constructor(private readonly options: ActivatedStockAssistantHandlerOptions) {
     this.ownerJid = normalizeWhatsAppJid(options.ownerJid);
@@ -69,11 +73,42 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
   }
 
   public async handle(message: IncomingTextMessage): Promise<string> {
-    if (normalizeWhatsAppJid(message.senderId) !== this.ownerJid) {
-      return '';
+    const senderJid = normalizeWhatsAppJid(message.senderId);
+    const isOwner = senderJid === this.ownerJid;
+    const phrase = normalizePhrase(message.text);
+    if (!isOwner) {
+      if (this.options.publicRepliesEnabled !== true) return '';
+      if (
+        phrase.startsWith('init ') ||
+        phrase === 'deactive stock' ||
+        phrase === 'deactivate stock' ||
+        looksLikeDeterministicCommand(message.text) ||
+        STOCK_TOPIC_PATTERN.test(message.text)
+      ) {
+        return 'Ye command ya topic is number ke liye available nahi hai.';
+      }
+      if (IDENTITY_QUESTION_PATTERN.test(message.text)) return this.publicName;
+      if (!this.allowPublicModelRequest(senderJid)) {
+        return 'Message limit reach ho gayi hai. Ek minute baad dobara try karein.';
+      }
+      return this.respondConversationally(message.text, 'PUBLIC', senderJid, this.publicName);
     }
 
-    const phrase = normalizePhrase(message.text);
+    if (OWNER_PERSONA_COMMANDS.has(phrase)) {
+      const persona = phrase === 'init sabeen' ? 'SABEEN' : 'FURQAN';
+      this.options.repositories.unitOfWork.transaction(() => {
+        this.options.repositories.assistantState.setOwnerPersona(
+          this.ownerJid,
+          persona,
+          this.nowIso(),
+        );
+        this.options.repositories.assistantMessages.clear(this.ownerJid);
+      });
+      return persona === 'SABEEN'
+        ? 'Sabeen mode active hai.'
+        : 'Furqan mode active hai.';
+    }
+
     if (phrase === this.stockActivationCommand) {
       const state = this.options.repositories.unitOfWork.transaction(() => {
         this.options.repositories.assistantMessages.clear(this.ownerJid);
@@ -88,40 +123,55 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         : 'Stock mode activate nahi ho saka.';
     }
 
-    if (IDENTITY_QUESTION_PATTERN.test(message.text)) {
-      return this.publicName;
-    }
-
     if (phrase === 'deactive stock' || phrase === 'deactivate stock') {
-      this.options.repositories.unitOfWork.transaction(() => {
-        this.options.repositories.assistantState.setStockModeActive(
+      const state = this.options.repositories.unitOfWork.transaction(() => {
+        const updated = this.options.repositories.assistantState.setStockModeActive(
           this.ownerJid,
           false,
           this.nowIso(),
         );
         this.options.repositories.assistantMessages.clear(this.ownerJid);
+        return updated;
       });
-      return 'Stock mode off hai. Normal Furqan mode wapas active hai aur purani conversational history clear ho gayi hai.';
+      return `Stock mode off hai. ${state.ownerPersona === 'SABEEN' ? 'Sabeen' : 'Furqan'} mode wapas active hai.`;
     }
 
     const state = this.options.repositories.assistantState.getOrCreate(
       this.ownerJid,
       this.nowIso(),
     );
+    const ownerPublicName = state.stockModeActive || state.ownerPersona === 'FURQAN'
+      ? this.publicName
+      : 'Sabeen';
+    if (IDENTITY_QUESTION_PATTERN.test(message.text)) {
+      return ownerPublicName === 'Sabeen'
+        ? 'Sabeen — Pakistani Punjabi nerd, mid-twenties.'
+        : ownerPublicName;
+    }
     const parsed = parseCommand(message.text);
     const deterministic = parsed.ok || looksLikeDeterministicCommand(message.text);
     if (!state.stockModeActive) {
       if (deterministic || STOCK_TOPIC_PATTERN.test(message.text)) {
         return `Is topic ke liye pehle likhein: ${this.stockActivationCommand}`;
       }
-      return this.respondConversationally(message.text, 'NORMAL');
+      return this.respondConversationally(
+        message.text,
+        state.ownerPersona === 'SABEEN' ? 'SABEEN' : 'FURQAN',
+        this.ownerJid,
+        ownerPublicName,
+      );
     }
 
     if (deterministic) {
       return this.options.commandHandler.handle(message);
     }
 
-    return this.respondConversationally(message.text, 'STOCK');
+    return this.respondConversationally(
+      message.text,
+      'STOCK',
+      this.ownerJid,
+      this.publicName,
+    );
   }
 
   public async handleMediaConversation(
@@ -129,8 +179,9 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     conversationText: string,
     images: readonly ConversationImage[] = [],
   ): Promise<string> {
-    if (normalizeWhatsAppJid(message.senderId) !== this.ownerJid) {
-      return '';
+    const senderJid = normalizeWhatsAppJid(message.senderId);
+    if (senderJid !== this.ownerJid) {
+      return this.options.publicRepliesEnabled === true ? 'Please send a text message.' : '';
     }
     const state = this.options.repositories.assistantState.getOrCreate(
       this.ownerJid,
@@ -138,7 +189,13 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     );
     return this.respondConversationally(
       conversationText,
-      state.stockModeActive ? 'STOCK' : 'NORMAL',
+      state.stockModeActive
+        ? 'STOCK'
+        : state.ownerPersona === 'SABEEN'
+          ? 'SABEEN'
+          : 'FURQAN',
+      this.ownerJid,
+      state.stockModeActive || state.ownerPersona === 'FURQAN' ? this.publicName : 'Sabeen',
       images,
     );
   }
@@ -146,49 +203,51 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
   private async respondConversationally(
     text: string,
     mode: ConversationMode,
+    sessionJid: string,
+    activePublicName: string,
     images: readonly ConversationImage[] = [],
   ): Promise<string> {
     const languageModel = this.options.languageModel;
     if (languageModel === undefined) {
       return mode === 'STOCK'
         ? 'Natural stock conversation service configure nahi hai. Filhal help likh kar deterministic commands use karein.'
-        : `Normal conversation service configure nahi hai. Restricted topic access ke liye ${this.stockActivationCommand} likhein.`;
+        : 'Abhi conversation service configure nahi hai.';
     }
 
     const now = this.nowIso();
     this.options.repositories.assistantMessages.add({
-      ownerJid: this.ownerJid,
+      ownerJid: sessionJid,
       role: 'user',
       content: text.trim(),
       createdAt: now,
     });
     this.options.repositories.assistantMessages.prune(
-      this.ownerJid,
+      sessionJid,
       this.options.historyLimit,
     );
 
     try {
       const response = await languageModel.respond({
-        ownerJid: this.ownerJid,
+        ownerJid: sessionJid,
         mode,
         ...(mode === 'STOCK' ? { portfolioContext: this.buildPortfolioContext() } : {}),
         ...(images.length === 0 ? {} : { images }),
         history: this.options.repositories.assistantMessages
-          .listRecent(this.ownerJid, this.options.historyLimit)
+          .listRecent(sessionJid, this.options.historyLimit)
           .map((entry) => ({ role: entry.role, content: entry.content })),
       });
-      const clean = hideInternalProviderNames(response.trim(), this.publicName);
+      const clean = hideInternalProviderNames(response.trim(), activePublicName);
       if (clean === '') {
         throw new Error('Language model returned empty text');
       }
       this.options.repositories.assistantMessages.add({
-        ownerJid: this.ownerJid,
+        ownerJid: sessionJid,
         role: 'assistant',
         content: clean,
         createdAt: this.nowIso(),
       });
       this.options.repositories.assistantMessages.prune(
-        this.ownerJid,
+        sessionJid,
         this.options.historyLimit,
       );
       return clean;
@@ -220,6 +279,19 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
       latestCurrentSessionPrices: prices,
       latestCurrentSessionPredictions: predictions,
     });
+  }
+
+  private allowPublicModelRequest(senderJid: string): boolean {
+    const maximum = this.options.publicMaximumMessagesPerMinute ?? 6;
+    const now = this.options.clock.now().getTime();
+    const current = this.publicRateWindows.get(senderJid);
+    if (current === undefined || now - current.startedAt >= 60_000) {
+      this.publicRateWindows.set(senderJid, { startedAt: now, count: 1 });
+      return true;
+    }
+    if (current.count >= maximum) return false;
+    this.publicRateWindows.set(senderJid, { startedAt: current.startedAt, count: current.count + 1 });
+    return true;
   }
 
   private nowIso(): string {

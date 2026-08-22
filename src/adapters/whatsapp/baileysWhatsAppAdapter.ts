@@ -34,6 +34,7 @@ export interface BaileysWhatsAppAdapterOptions {
   readonly authDirectory: string;
   readonly expectedBotNumber: string;
   readonly allowedNumbers: readonly string[];
+  readonly publicRepliesEnabled: boolean;
   readonly reconnectMaximumMs: number;
   readonly socketFactory?: () => Promise<SocketBundle>;
   readonly renderQr?: (qr: string) => void;
@@ -249,7 +250,11 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
     private readonly receipts: ProcessedMessageRepository,
     private readonly options: BaileysWhatsAppAdapterOptions,
   ) {
-    this.allowedJids = new Set(options.allowedNumbers.map(normalizeWhatsAppJid));
+    const primaryOwner = options.allowedNumbers[0];
+    if (primaryOwner === undefined) {
+      throw new Error('Baileys adapter requires one owner number');
+    }
+    this.allowedJids = new Set([normalizeWhatsAppJid(primaryOwner)]);
     this.mediaDownloader = options.mediaDownloader;
   }
 
@@ -415,7 +420,7 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
     }
     for (const raw of event.messages) {
       const inbound = extractInboundMessage(raw);
-      if (inbound === undefined || !this.allowedJids.has(inbound.senderJid)) {
+      if (inbound === undefined || !this.isSenderEnabled(inbound.senderJid)) {
         continue;
       }
       await this.processAuthorizedMessage(inbound);
@@ -445,7 +450,16 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
     }
 
     try {
-      const media = await this.downloadAuthorizedMedia(inbound);
+      const media =
+        inbound.media === undefined
+          ? undefined
+          : this.allowedJids.has(inbound.senderJid)
+            ? await this.downloadAuthorizedMedia(inbound)
+            : {
+                kind: inbound.media.kind,
+                mimeType: inbound.media.mimeType,
+                data: new Uint8Array(),
+              };
       const response = await this.handler.handle({
         senderId: inbound.senderJid,
         text: inbound.text,
@@ -538,7 +552,7 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
 
   private async flushReadyResponses(): Promise<void> {
     for (const receipt of this.receipts.listReady(100)) {
-      if (receipt.responseText === undefined || !this.allowedJids.has(receipt.senderJid)) {
+      if (receipt.responseText === undefined || !this.isSenderEnabled(receipt.senderJid)) {
         continue;
       }
       try {
@@ -552,5 +566,9 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
 
   private nowIso(): string {
     return (this.options.now ?? (() => new Date()))().toISOString();
+  }
+
+  private isSenderEnabled(senderJid: string): boolean {
+    return this.allowedJids.has(senderJid) || this.options.publicRepliesEnabled;
   }
 }

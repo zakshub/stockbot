@@ -16,6 +16,7 @@ export interface OpenAiCompatibleLanguageModelOptions {
   readonly baseUrl?: string;
   readonly publicName: string;
   readonly stockActivationCommand: string;
+  readonly sabeenProfile: string;
 }
 
 function buildInput(request: StockConversationRequest): ResponseInput {
@@ -65,6 +66,7 @@ export class OpenAiCompatibleLanguageModel implements StockLanguageModel {
         {
           publicName: this.options.publicName,
           stockActivationCommand: this.options.stockActivationCommand,
+          sabeenProfile: this.options.sabeenProfile,
         },
       ),
       input: buildInput(request),

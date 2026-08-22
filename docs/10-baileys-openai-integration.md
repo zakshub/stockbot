@@ -7,28 +7,30 @@ Last updated: 2026-08-22
 
 - The WhatsApp account linked to Baileys is the dedicated bot number configured through
   `WHATSAPP_BOT_NUMBER` in the ignored local `.env`.
-- The sole authorized owner is configured through `WHATSAPP_ALLOWED_NUMBERS` in the
+- The sole privileged owner is the first number configured through `WHATSAPP_ALLOWED_NUMBERS` in the
   ignored local `.env`.
-- Direct messages from every other number, groups, broadcasts, status messages,
-  newsletters, and messages sent by the linked account itself receive no response.
+- Other direct phone-number senders may receive restricted OpenAI/Furqan text replies only
+  when `WHATSAPP_PUBLIC_REPLIES_ENABLED=true`. Groups, broadcasts, status messages,
+  newsletters, unresolved LIDs, and messages from the linked account receive no response.
 - Modern WhatsApp may address a direct sender by an opaque `@lid` identity. The adapter
   authorizes such a message only when Baileys supplies a phone-number alternate JID that
   exactly matches `WHATSAPP_ALLOWED_NUMBERS`; it never treats LID digits as a phone number
   or infers an owner from contact names.
-- Additional owners are never inferred from contacts or group membership. They must be
-  added explicitly to `WHATSAPP_ALLOWED_NUMBERS` by the operator.
+- Additional owners are not supported in this contract. Only the first configured number
+  is privileged; any other direct number follows the public policy.
 - The application verifies the connected WhatsApp identity after pairing. A session
   linked to a different bot number is not allowed to process messages.
 
 ## Product identity
 
-The assistant's display name is **Furqan**. It communicates naturally in the owner's
+The professional display name is **Furqan**. Owner-only Sabeen mode identifies as **Sabeen**. It communicates naturally in the owner's
 requested language and may handle brief greetings and conversational
 continuity. Its substantive expertise is restricted to PSX, stocks, the stored portfolio,
 risk, and the deterministic project features.
 
 Provider/model/vendor names are internal runtime configuration. Identity questions return
-only `Furqan`, and a final response sanitizer removes accidental provider/model-name leakage.
+`Sabeen` in owner Sabeen mode and `Furqan` otherwise; a final sanitizer removes accidental
+provider/model-name leakage.
 Human-like tone is a style target, not permission to fabricate a human biography.
 
 Furqan does not proactively add repetitive technology disclosures to every response.
@@ -38,8 +40,8 @@ live data that was not supplied, or completed trade execution.
 
 ## Activation contract
 
-- Normal conversation mode starts active and stock specialist mode starts inactive on a
-  fresh database.
+- Owner Sabeen mode starts active and stock specialist mode starts inactive on a fresh database.
+- `init sabeen` selects owner-only Sabeen/Grok; `init furqan` selects owner-only Furqan/OpenAI.
 - Only the authorized owner may send `init stock` to activate it. The legacy phrase
   `active stock` is rejected by the normal-mode stock gate.
 - Activation is case-insensitive, whitespace-normalized, and persisted across restarts.
@@ -48,23 +50,24 @@ live data that was not supplied, or completed trade execution.
 - While stock mode is inactive, ordinary owner text uses Furqan's normal personality. Stock
   questions and deterministic stock commands receive one short activation instruction.
 - While active, deterministic commands keep using the existing parser and engines.
-  Free-form stock conversation is routed to the OpenAI Responses API. Normal conversation
-  uses Grok when configured and otherwise falls back to OpenAI.
+  Free-form stock conversation is routed to OpenAI. Sabeen uses Grok without fallback;
+  owner Furqan and restricted public Furqan use OpenAI without fallback.
 - Text that starts like a documented deterministic command but is malformed is returned
   to the deterministic parser for precise syntax guidance; it is not sent to the model.
 
 ## Runtime flow
 
 ```text
-owner WhatsApp
+direct WhatsApp sender
   -> WhatsApp network
   -> Baileys WebSocket linked to the dedicated bot account
   -> new direct text/media event filter
   -> LID/phone alternate resolution
-  -> normalized owner allowlist
+  -> canonical sender classification (owner or restricted public)
   -> durable message receipt claim
   -> activation/domain router
-       -> normal conversation -> Grok Responses API (OpenAI fallback)
+       -> owner Sabeen -> Grok Responses API
+       -> owner Furqan/public Furqan -> OpenAI Responses API
        -> active deterministic command -> engines/repositories/formatters
        -> active free-form stock chat -> OpenAI Responses API stock-mode prompt
   -> persist text response before network send; generated images are direct-send only
@@ -97,9 +100,8 @@ explicit local tests. The console adapter remains a deterministic command diagno
 
 ## Inbound filtering and extraction
 
-The adapter accepts direct text plus authorized audio, JPEG/PNG image, and video messages
-whose canonical phone JID is in the allowlist. Authorization occurs before any media
-download. For a direct `@lid` chat, the canonical sender is the Baileys-provided
+The adapter accepts direct owner text/media and, when enabled, public direct text. Public
+media is rejected before download. For a direct `@lid` chat, the canonical sender is the Baileys-provided
 `remoteJidAlt` or `participantAlt` phone JID. A LID message without a verified phone
 alternate is ignored. The adapter also ignores:
 
@@ -153,8 +155,8 @@ command. That rare case requires operator inspection rather than risking duplica
 ## xAI conversation contract
 
 - `FURQAN_XAI_API_KEY` is environment-only and never logged or persisted.
-- Normal conversation uses the configured Grok model through xAI's Responses-compatible
-  endpoint. Stock mode does not silently fall back from OpenAI to Grok.
+- Owner Sabeen conversation uses Grok through xAI's Responses-compatible endpoint.
+  Public, owner Furqan, and stock modes never silently fall back from OpenAI to Grok.
 - The same Furqan truthfulness/personality boundaries apply to both providers.
 - A second provider is consulted only on an explicit double-check/second-opinion intention;
   it supplies one compact advisory and never starts an iterative model loop.
@@ -164,8 +166,8 @@ command. That rare case requires operator inspection rather than risking duplica
 The seven requested financial tables remain unchanged. The following infrastructure
 tables support transport and conversation reliability and are not trading records:
 
-- `assistant_state`: singleton activation state and configured owner identity.
-- `assistant_messages`: bounded local owner/assistant conversation history.
+- `assistant_state`: singleton owner persona/stock state and configured owner identity.
+- `assistant_messages`: bounded sender-isolated conversation history.
 - `processed_messages`: inbound idempotency, persisted response, and delivery status.
 
 ## Security and platform limitation
@@ -178,8 +180,8 @@ and make no claim that any usage pattern is ban-proof.
 ## Acceptance criteria
 
 1. First start emits a QR and successful scan connects only the configured bot account.
-2. `init stock` from the owner persists activation; the same text from anyone else gets
-   no response and changes no state.
+2. `init sabeen`, `init furqan`, and `init stock` persist only for the owner; the same text
+   from anyone else changes no state and makes no model call.
 3. `portfolio` from the owner returns exactly one deterministic response.
 4. A free-form PSX question from the active owner uses the configured OpenAI model and
    natural language while preserving uncertainty and data-source boundaries.

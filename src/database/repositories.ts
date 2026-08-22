@@ -28,6 +28,7 @@ import type {
   NewPredictionReview,
   NewStockSnapshot,
   NewTradeJournalEntry,
+  OwnerPersona,
   PredictionFactor,
   PredictionReason,
   PredictionResult,
@@ -118,6 +119,7 @@ interface TradeJournalRow {
 interface AssistantStateRow {
   readonly owner_jid: string;
   readonly stock_mode_active: 0 | 1;
+  readonly owner_persona: OwnerPersona;
   readonly updated_at: string;
 }
 
@@ -333,6 +335,7 @@ function mapAssistantState(row: AssistantStateRow): AssistantState {
   return {
     ownerJid: row.owner_jid,
     stockModeActive: row.stock_mode_active === 1,
+    ownerPersona: row.owner_persona,
     updatedAt: row.updated_at,
   };
 }
@@ -847,14 +850,14 @@ export class SqliteAssistantStateRepository implements AssistantStateRepository 
   public getOrCreate(ownerJid: string, now: string): AssistantState {
     this.database
       .prepare(`
-        INSERT INTO assistant_state (id, owner_jid, stock_mode_active, updated_at)
-        VALUES (1, ?, 0, ?)
+        INSERT INTO assistant_state (id, owner_jid, stock_mode_active, owner_persona, updated_at)
+        VALUES (1, ?, 0, 'SABEEN', ?)
         ON CONFLICT(id) DO NOTHING
       `)
       .run(ownerJid, now);
 
     const row = this.database
-      .prepare('SELECT owner_jid, stock_mode_active, updated_at FROM assistant_state WHERE id = 1')
+      .prepare('SELECT owner_jid, stock_mode_active, owner_persona, updated_at FROM assistant_state WHERE id = 1')
       .get() as AssistantStateRow | undefined;
     if (row === undefined) {
       throw new Error('Assistant state singleton was not initialized');
@@ -874,6 +877,18 @@ export class SqliteAssistantStateRepository implements AssistantStateRepository 
         WHERE id = 1 AND owner_jid = ?
       `)
       .run(active ? 1 : 0, now, ownerJid);
+    return this.getOrCreate(ownerJid, now);
+  }
+
+  public setOwnerPersona(ownerJid: string, persona: OwnerPersona, now: string): AssistantState {
+    this.getOrCreate(ownerJid, now);
+    this.database
+      .prepare(`
+        UPDATE assistant_state
+        SET owner_persona = ?, stock_mode_active = 0, updated_at = ?
+        WHERE id = 1 AND owner_jid = ?
+      `)
+      .run(persona, now, ownerJid);
     return this.getOrCreate(ownerJid, now);
   }
 }
