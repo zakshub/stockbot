@@ -101,6 +101,7 @@ export function createApplication(config: AppConfig, clock: Clock = new SystemCl
     sabeenLearningEnabled: config.sabeenLearningEnabled,
     sabeenMaximumApprovedPreferences: config.sabeenMaximumApprovedPreferences,
     sabeenProfileStore,
+    blockedNumbers: config.whatsappBlockedNumbers,
   });
   const openAiMediaService =
     config.openAiApiKey === undefined

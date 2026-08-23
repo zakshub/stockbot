@@ -18,6 +18,10 @@ describe('Furqan personality prompts', () => {
     expect(publicPrompt).toContain('MODE: RESTRICTED PUBLIC FURQAN');
     expect(publicPrompt).toContain('no access to owner data');
     expect(publicPrompt).toContain('Never disclose');
+    expect(publicPrompt).toContain('Do not habitually end replies with a question');
+    expect(publicPrompt).toContain('Avoid canned greetings');
+    expect(publicPrompt).toContain('Do not echo the sender');
+    expect(publicPrompt).toContain('answer honestly and briefly');
     expect(publicPrompt).not.toContain('LOCAL PORTFOLIO CONTEXT');
   });
 

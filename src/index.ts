@@ -22,6 +22,7 @@ async function main(): Promise<void> {
       authDirectory: config.whatsappAuthDirectory,
       expectedBotNumber: config.whatsappExpectedBotNumber,
       allowedNumbers: config.whatsappAllowedNumbers,
+      blockedNumbers: config.whatsappBlockedNumbers,
       publicRepliesEnabled: config.whatsappPublicRepliesEnabled,
       reconnectMaximumMs: config.whatsappReconnectMaximumMs,
     },

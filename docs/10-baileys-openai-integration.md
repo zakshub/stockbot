@@ -12,6 +12,9 @@ Last updated: 2026-08-22
 - Other direct phone-number senders may receive restricted OpenAI/Furqan text replies only
   when `WHATSAPP_PUBLIC_REPLIES_ENABLED=true`. Groups, broadcasts, status messages,
   newsletters, unresolved LIDs, and messages from the linked account receive no response.
+- Phone numbers in private `WHATSAPP_BLOCKED_NUMBERS` are silently denied before receipts,
+  media download, application history, model calls, or sending. Denylist evaluation takes
+  precedence over the public-replies switch.
 - Modern WhatsApp may address a direct sender by an opaque `@lid` identity. The adapter
   authorizes such a message only when Baileys supplies a phone-number alternate JID that
   exactly matches `WHATSAPP_ALLOWED_NUMBERS`; it never treats LID digits as a phone number
@@ -63,7 +66,8 @@ direct WhatsApp sender
   -> Baileys WebSocket linked to the dedicated bot account
   -> new direct text/media event filter
   -> LID/phone alternate resolution
-  -> canonical sender classification (owner or restricted public)
+  -> canonical sender denylist check
+  -> sender classification (owner or restricted public)
   -> durable message receipt claim
   -> activation/domain router
        -> owner Sabeen -> Grok Responses API

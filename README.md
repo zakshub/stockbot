@@ -64,6 +64,7 @@ Defaults:
 | `MAX_BODY_BYTES` | `16384` | maximum request body (1–1,048,576) |
 | `WHATSAPP_BOT_NUMBER` | required, no public default | dedicated account identity check |
 | `WHATSAPP_ALLOWED_NUMBERS` | required, no public default | first number is the sole privileged owner |
+| `WHATSAPP_BLOCKED_NUMBERS` | empty | comma-separated private denylist; blocked senders always receive silence |
 | `WHATSAPP_PUBLIC_REPLIES_ENABLED` | `false` | allow restricted text-only OpenAI/Furqan replies to other direct numbers |
 | `WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE` | `6` | per-public-number OpenAI conversation limit (1–60) |
 | `WHATSAPP_AUTH_DIR` | `./data/whatsapp-auth` | persistent secret linked-device state |
@@ -199,6 +200,9 @@ through OpenAI for ordinary text only. Their media is not downloaded; persona/st
 portfolio state, and stock expertise remain owner-only. Groups, statuses, broadcasts,
 unresolved LIDs, and messages sent by the bot account receive no reply.
 
+Numbers in `WHATSAPP_BLOCKED_NUMBERS` are silently ignored before receipts, history, media,
+model calls, or retries. Keep real denylisted numbers only in `.env`.
+
 Multimodal owner tests:
 
 1. Send a short voice note; expect a text reply based on its transcript.
@@ -265,6 +269,10 @@ Important semantics:
   professional Furqan/OpenAI. Both keep stock capability hidden and inactive.
 - OpenAI is primary for active-stock conversation, public Furqan text, transcription, and
   image generation. Grok is never used for a non-owner sender.
+- Public Furqan uses isolated bounded conversation history, avoids canned re-introductions and
+  repetition, and does not end every response with a question. It asks a follow-up only when
+  genuinely necessary. It does not volunteer technical internals, but it also cannot falsely
+  claim that a real human is operating the account if directly challenged.
 - The active owner identity is `Sabeen` in Sabeen mode and `Furqan` otherwise. Internal
   provider/model names are not disclosed.
 - `init stock` is the owner-only persistent specialist gate. Every persona/stock transition
@@ -361,6 +369,9 @@ file during active WAL writes can produce an inconsistent backup.
 
 ## Known MVP limitations
 
+- “Human-like” currently means context-aware language style. Random response delays, typing
+  presence, and read/seen timing are not implemented. Model instructions reduce repetition and
+  unnecessary questions but cannot mathematically guarantee zero semantic repetition.
 - Single shared portfolio; only the number in `WHATSAPP_ALLOWED_NUMBERS` is initially authorized.
 - Manual market/close inputs and no live PSX market feed.
 - No command populates `market_snapshots`; a future data provider can use its repository.

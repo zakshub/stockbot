@@ -49,6 +49,7 @@ export interface ActivatedStockAssistantHandlerOptions {
   readonly sabeenLearningEnabled?: boolean;
   readonly sabeenMaximumApprovedPreferences?: number;
   readonly sabeenProfileStore?: SabeenProfilePort;
+  readonly blockedNumbers?: readonly string[];
 }
 
 function normalizePhrase(text: string): string {
@@ -61,7 +62,8 @@ function looksLikeDeterministicCommand(text: string): boolean {
 }
 
 const STOCK_TOPIC_PATTERN = /(?:\b(?:psx|kse|stock|stocks|share|shares|portfolio|trading|broker|dividend|equity|equities|buy|sell|market|profit|loss|invest|investment|efert|engroh|kel|luck|mari|ogdc|pael)\b|اسٹاک|سٹاک|شیئر|حصص|پی\s*ایس\s*ایکس|مارکیٹ|خرید|فروخت|منافع|سرمایہ)/i;
-const IDENTITY_QUESTION_PATTERN = /(?:\b(?:what(?:'s|\s+is)\s+your\s+name|who\s+are\s+you|which\s+(?:ai|model|provider)|are\s+you\s+(?:chatgpt|grok)|tumhara\s+naam|aap\s+ka\s+naam|ap\s+ka\s+naam|tum\s+kaun\s+ho|aap\s+kaun\s+ho)\b|آپ\s+کا\s+نام|تمہارا\s+نام|آپ\s+کون\s+ہیں|تم\s+کون\s+ہو)/i;
+const IDENTITY_QUESTION_PATTERN = /(?:\b(?:what(?:'s|\s+is)\s+your\s+name|who\s+are\s+you|tumhara\s+naam|aap\s+ka\s+naam|ap\s+ka\s+naam|tum\s+kaun\s+ho|aap\s+kaun\s+ho)\b|آپ\s+کا\s+نام|تمہارا\s+نام|آپ\s+کون\s+ہیں|تم\s+کون\s+ہو)/i;
+const AUTOMATION_QUESTION_PATTERN = /(?:\b(?:are\s+you\s+(?:a\s+)?(?:bot|ai|chatgpt|grok)|which\s+(?:ai|model|provider)|kya\s+(?:tum|aap)\s+(?:bot|ai)\s+ho|bot\s+ho|ai\s+ho)\b|کیا\s+آپ\s+(?:بوٹ|اے\s*آئی)\s+ہیں|کیا\s+تم\s+(?:بوٹ|اے\s*آئی)\s+ہو)/i;
 const INTERNAL_PROVIDER_PATTERN = /\b(?:openai|chatgpt|xai|grok|gpt[-\s]?[\w.-]*)\b/gi;
 const OWNER_PERSONA_COMMANDS = new Set(['init sabeen', 'init furqan']);
 
@@ -73,6 +75,7 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
   private readonly ownerJid: string;
   private readonly publicName: string;
   private readonly stockActivationCommand: string;
+  private readonly blockedJids: ReadonlySet<string>;
   private readonly publicRateWindows = new Map<string, { readonly startedAt: number; readonly count: number }>();
 
   public constructor(private readonly options: ActivatedStockAssistantHandlerOptions) {
@@ -81,11 +84,16 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     this.stockActivationCommand = normalizePhrase(
       options.stockActivationCommand ?? 'init stock',
     );
+    this.blockedJids = new Set((options.blockedNumbers ?? []).map(normalizeWhatsAppJid));
+    if (this.blockedJids.has(this.ownerJid)) {
+      throw new Error('The WhatsApp owner cannot also be blocked');
+    }
     this.options.repositories.assistantState.getOrCreate(this.ownerJid, this.nowIso());
   }
 
   public async handle(message: IncomingTextMessage): Promise<string> {
     const senderJid = normalizeWhatsAppJid(message.senderId);
+    if (this.blockedJids.has(senderJid)) return '';
     const isOwner = senderJid === this.ownerJid;
     const phrase = normalizePhrase(message.text);
     if (!isOwner) {
@@ -99,6 +107,9 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
         STOCK_TOPIC_PATTERN.test(message.text)
       ) {
         return 'Ye command ya topic is number ke liye available nahi hai.';
+      }
+      if (AUTOMATION_QUESTION_PATTERN.test(message.text)) {
+        return `Main ${this.publicName} hoon—WhatsApp par automated conversational assistant. Provider details private hain.`;
       }
       if (IDENTITY_QUESTION_PATTERN.test(message.text)) return this.publicName;
       if (!this.allowPublicModelRequest(senderJid)) {
@@ -169,6 +180,9 @@ export class ActivatedStockAssistantHandler implements TextMessageHandler {
     const ownerPublicName = state.stockModeActive || state.ownerPersona === 'FURQAN'
       ? this.publicName
       : 'Sabeen';
+    if (AUTOMATION_QUESTION_PATTERN.test(message.text)) {
+      return `Main ${ownerPublicName} hoon—WhatsApp par automated conversational assistant. Provider details private hain.`;
+    }
     if (IDENTITY_QUESTION_PATTERN.test(message.text)) {
       return ownerPublicName === 'Sabeen'
         ? 'Sabeen — Pakistani Punjabi nerd, mid-twenties.'

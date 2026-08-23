@@ -17,6 +17,7 @@ describe('loadConfig', () => {
       maxBodyBytes: 16_384,
       whatsappExpectedBotNumber: '923001234567',
       whatsappAllowedNumbers: ['923007654321'],
+      whatsappBlockedNumbers: [],
       whatsappPublicRepliesEnabled: false,
       whatsappPublicMaximumMessagesPerMinute: 6,
       openAiModel: 'gpt-5.4-mini',
@@ -53,6 +54,8 @@ describe('loadConfig', () => {
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_REPLIES_ENABLED: 'yes' }, 'WHATSAPP_PUBLIC_REPLIES_ENABLED'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE: '61' }, 'WHATSAPP_PUBLIC_MAX_MESSAGES_PER_MINUTE'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, OWNER_DEFAULT_PERSONA: 'FURQAN' }, 'OWNER_DEFAULT_PERSONA'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_BLOCKED_NUMBERS: 'abc' }, 'WHATSAPP_BLOCKED_NUMBERS'],
+    [{ DB_PATH: ':memory:', ...whatsappEnvironment, WHATSAPP_BLOCKED_NUMBERS: '03007654321' }, 'WHATSAPP_BLOCKED_NUMBERS'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, SABEEN_LEARNING_REQUIRES_CONFIRMATION: 'false' }, 'SABEEN_LEARNING_REQUIRES_CONFIRMATION'],
     [{ DB_PATH: ':memory:', ...whatsappEnvironment, SABEEN_MAX_APPROVED_PREFERENCES: '501' }, 'SABEEN_MAX_APPROVED_PREFERENCES'],
   ] as const)('rejects invalid environment bounds: %o', (environment, field) => {
@@ -71,4 +74,12 @@ describe('loadConfig', () => {
       expect(() => loadConfig(environment)).toThrow(field);
     },
   );
+
+  it('normalizes and deduplicates private blocked numbers', () => {
+    expect(loadConfig({
+      DB_PATH: ':memory:',
+      ...whatsappEnvironment,
+      WHATSAPP_BLOCKED_NUMBERS: '03009998888, 923009998888',
+    }).whatsappBlockedNumbers).toEqual(['923009998888']);
+  });
 });

@@ -11,6 +11,7 @@ export interface AppConfig {
   readonly whatsappAuthDirectory: string;
   readonly whatsappExpectedBotNumber: string;
   readonly whatsappAllowedNumbers: readonly string[];
+  readonly whatsappBlockedNumbers: readonly string[];
   readonly whatsappPublicRepliesEnabled: boolean;
   readonly whatsappPublicMaximumMessagesPerMinute: number;
   readonly whatsappReconnectMaximumMs: number;
@@ -131,6 +132,17 @@ function parseAllowedNumbers(value: string | undefined): readonly string[] {
   return unique;
 }
 
+function parseBlockedNumbers(value: string | undefined): readonly string[] {
+  const raw = value?.trim() || '';
+  return [...new Set(
+    raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item !== '')
+      .map((item) => parsePhoneNumber(item, 'WHATSAPP_BLOCKED_NUMBERS')),
+  )];
+}
+
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
   const databasePathValue = environment.DB_PATH?.trim() || './data/psx-signalbot.sqlite';
   const timeZone = validateTimeZone(environment.APP_TIME_ZONE?.trim() || 'Asia/Karachi');
@@ -143,6 +155,18 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     environment.SABEEN_PRIVATE_SOURCE_PATH?.trim() || './docs/personality/owner/sabeen.txt';
   const apiKey = environment.FURQAN_OPENAI_API_KEY?.trim();
   const xAiApiKey = environment.FURQAN_XAI_API_KEY?.trim();
+  const whatsappExpectedBotNumber = parsePhoneNumber(
+    environment.WHATSAPP_BOT_NUMBER?.trim() || '',
+    'WHATSAPP_BOT_NUMBER',
+  );
+  const whatsappAllowedNumbers = parseAllowedNumbers(environment.WHATSAPP_ALLOWED_NUMBERS);
+  const whatsappBlockedNumbers = parseBlockedNumbers(environment.WHATSAPP_BLOCKED_NUMBERS);
+  const protectedNumbers = new Set([whatsappExpectedBotNumber, ...whatsappAllowedNumbers]);
+  if (whatsappBlockedNumbers.some((number) => protectedNumbers.has(number))) {
+    throw new ConfigurationError(
+      'WHATSAPP_BLOCKED_NUMBERS must not include the configured bot or owner number',
+    );
+  }
 
   return {
     nodeEnv: environment.NODE_ENV?.trim() || 'development',
@@ -157,11 +181,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
       1_048_576,
     ),
     whatsappAuthDirectory: resolve(authDirectoryValue),
-    whatsappExpectedBotNumber: parsePhoneNumber(
-      environment.WHATSAPP_BOT_NUMBER?.trim() || '',
-      'WHATSAPP_BOT_NUMBER',
-    ),
-    whatsappAllowedNumbers: parseAllowedNumbers(environment.WHATSAPP_ALLOWED_NUMBERS),
+    whatsappExpectedBotNumber,
+    whatsappAllowedNumbers,
+    whatsappBlockedNumbers,
     whatsappPublicRepliesEnabled: parseBoolean(
       environment.WHATSAPP_PUBLIC_REPLIES_ENABLED,
       false,

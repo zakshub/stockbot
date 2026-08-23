@@ -209,6 +209,39 @@ describe('BaileysWhatsAppAdapter', () => {
     ]);
   });
 
+  it('silently drops a blocked number before receipts, handler calls, and sends', async () => {
+    database = createDatabaseContext(':memory:');
+    const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });
+    const seen: string[] = [];
+    adapter = new BaileysWhatsAppAdapter(
+      { async handle(message) { seen.push(message.senderId); return 'reply'; } },
+      database.processedMessages,
+      {
+        authDirectory: 'unused',
+        expectedBotNumber: '03001234567',
+        allowedNumbers: ['03007654321'],
+        blockedNumbers: ['03009998888'],
+        publicRepliesEnabled: true,
+        reconnectMaximumMs: 60_000,
+        socketFactory: async () => ({ socket, saveCreds: async () => undefined }),
+      },
+    );
+    await adapter.start();
+    socket.ev.emit('connection.update', { connection: 'open' });
+    socket.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        inbound('923009998888@s.whatsapp.net', 'blocked-1', 'hello'),
+        inbound('923001111111@s.whatsapp.net', 'public-1', 'hello'),
+      ],
+    });
+    await settle();
+
+    expect(seen).toEqual(['923001111111@s.whatsapp.net']);
+    expect(socket.sent).toEqual([{ jid: '923001111111@s.whatsapp.net', text: 'reply' }]);
+    expect(database.processedMessages.find('923009998888@s.whatsapp.net:blocked-1')).toBeUndefined();
+  });
+
   it('replies only to the owner and executes a duplicate event once', async () => {
     database = createDatabaseContext(':memory:');
     const socket = new FakeSocket({ id: '923001234567:1@s.whatsapp.net' });

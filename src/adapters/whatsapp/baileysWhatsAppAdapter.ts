@@ -34,6 +34,7 @@ export interface BaileysWhatsAppAdapterOptions {
   readonly authDirectory: string;
   readonly expectedBotNumber: string;
   readonly allowedNumbers: readonly string[];
+  readonly blockedNumbers?: readonly string[];
   readonly publicRepliesEnabled: boolean;
   readonly reconnectMaximumMs: number;
   readonly socketFactory?: () => Promise<SocketBundle>;
@@ -236,6 +237,7 @@ function errorLabel(value: unknown): string {
 
 export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
   private readonly allowedJids: ReadonlySet<string>;
+  private readonly blockedJids: ReadonlySet<string>;
   private socket: SocketPort | undefined;
   private stopping = false;
   private identityRejected = false;
@@ -255,6 +257,10 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
       throw new Error('Baileys adapter requires one owner number');
     }
     this.allowedJids = new Set([normalizeWhatsAppJid(primaryOwner)]);
+    this.blockedJids = new Set((options.blockedNumbers ?? []).map(normalizeWhatsAppJid));
+    if ([...this.allowedJids].some((jid) => this.blockedJids.has(jid))) {
+      throw new Error('A WhatsApp owner cannot also be blocked');
+    }
     this.mediaDownloader = options.mediaDownloader;
   }
 
@@ -569,6 +575,7 @@ export class BaileysWhatsAppAdapter implements WhatsAppAdapter {
   }
 
   private isSenderEnabled(senderJid: string): boolean {
-    return this.allowedJids.has(senderJid) || this.options.publicRepliesEnabled;
+    return !this.blockedJids.has(senderJid) &&
+      (this.allowedJids.has(senderJid) || this.options.publicRepliesEnabled);
   }
 }

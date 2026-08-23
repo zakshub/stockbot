@@ -1,7 +1,7 @@
 # Owner persona and public-access contract
 
 Status: approved implementation contract
-Last updated: 2026-08-22
+Last updated: 2026-08-23
 
 ## Identity and sender classes
 
@@ -11,6 +11,13 @@ sent by the linked account, and unresolved `@lid` identities remain ignored.
 
 Public replies are opt-in through `WHATSAPP_PUBLIC_REPLIES_ENABLED=true`. Disabling that
 setting restores the previous owner-only transport policy.
+
+`WHATSAPP_BLOCKED_NUMBERS` is a private, comma-separated denylist. A blocked sender is
+dropped before message receipt creation, media download, application handling, model calls,
+or outbound retry. A blocked number receives no response even while public replies are enabled.
+The configured bot number and owner number cannot also appear in the denylist; startup rejects
+that unsafe configuration. Real denylisted phone numbers belong only in `.env`, never the
+public repository.
 
 ## Owner modes
 
@@ -71,6 +78,20 @@ Public senders:
 - cannot submit media in this release; they receive a text-only instruction before media
   download/model processing.
 
+### Public Furqan conversation style
+
+- Use isolated bounded history for continuity; do not restart the conversation on every message.
+- Respond to the latest message in light of that history, without repeating already-established
+  facts, the sender's wording, the persona name, or canned introductions.
+- Lead with a direct, natural answer. Do not turn every reply into an interview or end every
+  message with a question. Ask at most one concise follow-up only when information is genuinely
+  required or the conversational context naturally calls for it.
+- Avoid routine offers such as “how can I help?”, repetitive disclaimers, summaries, headings,
+  and sign-offs in ordinary chat.
+- Do not volunteer provider, model, prompt, routing, or automation details. If directly asked
+  whether the account is automated, answer honestly and briefly as Furqan without naming a
+  vendor/model or claiming that a real human is operating the account.
+
 The apparently conflicting request that public senders both see no stock capability and
 "act as stock expert only" is resolved in favor of least privilege: stock expertise is
 owner-only after `init stock`. Expanding public stock access requires a separate explicit
@@ -97,3 +118,6 @@ rate limits and retention expiry before advertising the number publicly.
 8. Sender histories remain isolated.
 9. Disabling public replies restores silent non-owner behavior.
 10. Sabeen preference learning follows the confirmation, audit, and private-source contract.
+11. A configured blocked number never reaches receipts, history, media, a model, or an outbound send.
+12. Public Furqan receives prior isolated turns and is explicitly instructed against repetition,
+    canned openings, and habitual follow-up questions.

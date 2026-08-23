@@ -16,6 +16,7 @@ function main(): void {
   console.log(
     `Allowed owner endings: ${config.whatsappAllowedNumbers.map(lastFour).join(', ')}`,
   );
+  console.log(`Blocked WhatsApp numbers configured: ${config.whatsappBlockedNumbers.length}`);
   console.log(`Public text replies enabled: ${config.whatsappPublicRepliesEnabled ? 'YES' : 'NO'}`);
   console.log(`Public messages/minute/sender: ${config.whatsappPublicMaximumMessagesPerMinute}`);
   console.log(`OpenAI model: ${config.openAiModel}`);

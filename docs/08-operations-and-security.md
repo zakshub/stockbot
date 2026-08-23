@@ -19,6 +19,7 @@
 | `MAX_BODY_BYTES` | `16384` | inbound JSON payload limit, valid range 1–1,048,576 |
 | `WHATSAPP_BOT_NUMBER` | required; local `.env` only | expected dedicated linked account |
 | `WHATSAPP_ALLOWED_NUMBERS` | required; local `.env` only | comma-separated explicit owner allowlist |
+| `WHATSAPP_BLOCKED_NUMBERS` | empty; local `.env` only | comma-separated silent denylist applied before processing |
 | `WHATSAPP_AUTH_DIR` | `./data/whatsapp-auth` | protected Baileys credential/key directory |
 | `WHATSAPP_RECONNECT_MAX_MS` | `60000` | reconnect backoff ceiling |
 | `FURQAN_OPENAI_API_KEY` | none | dedicated project API key for free-form stock conversation |
@@ -38,8 +39,9 @@ PM2 ecosystem file, repository, SQLite, terminal screenshots, or chat.
 
 Baileys is the production inbound/outbound transport. The first run prints a QR that must
 be scanned from the dedicated bot account's Linked Devices screen. The connected account
-is checked against `WHATSAPP_BOT_NUMBER`; a mismatch disables processing. Only direct new
-text from `WHATSAPP_ALLOWED_NUMBERS` is accepted.
+is checked against `WHATSAPP_BOT_NUMBER`; a mismatch disables processing. Direct owner traffic
+is accepted, and restricted public text is accepted only when explicitly enabled. A sender in
+`WHATSAPP_BLOCKED_NUMBERS` is always dropped first and receives no processing or response.
 
 The generic bridge exposes:
 

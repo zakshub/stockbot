@@ -82,7 +82,7 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(await handler.handle({ senderId: OWNER, text: 'What is your name?' }))
       .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
     expect(await handler.handle({ senderId: OWNER, text: 'Are you ChatGPT or Grok?' }))
-      .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
+      .toContain('automated conversational assistant');
     expect(await handler.handle({ senderId: OWNER, text: 'آپ کا نام کیا ہے؟' }))
       .toBe('Sabeen — Pakistani Punjabi nerd, mid-twenties.');
     expect(await handler.handle({ senderId: OWNER, text: 'init furqan' })).toBe('Furqan mode active hai.');
@@ -208,6 +208,40 @@ describe('ActivatedStockAssistantHandler', () => {
     expect(await publicHandler.handle({ senderId: stranger, text: 'one more ordinary message' }))
       .toContain('Ek minute baad');
     expect(modelRequests).toHaveLength(6);
+  });
+
+  it('keeps public conversation context, answers automation questions honestly, and silently blocks denylisted senders', async () => {
+    const publicHandler = new ActivatedStockAssistantHandler({
+      ownerJid: OWNER,
+      commandHandler: { async handle() { return 'must-not-run'; } },
+      repositories: database,
+      clock: new FixedClock(new Date('2026-08-21T07:00:00.000Z')),
+      timeZone: 'Asia/Karachi',
+      historyLimit: 10,
+      publicRepliesEnabled: true,
+      blockedNumbers: ['03009998888'],
+      languageModel: {
+        async respond(request) {
+          modelRequests.push(request);
+          return modelRequests.length === 1 ? 'Kal Lahore ja raha hoon.' : 'Haan, context yaad hai.';
+        },
+      },
+    });
+    const stranger = '923001111111@s.whatsapp.net';
+    await publicHandler.handle({ senderId: stranger, text: 'Kal Lahore ja raha hoon' });
+    await publicHandler.handle({ senderId: stranger, text: 'Maine kal kahan jana tha?' });
+    expect(modelRequests[1]?.history).toEqual([
+      { role: 'user', content: 'Kal Lahore ja raha hoon' },
+      { role: 'assistant', content: 'Kal Lahore ja raha hoon.' },
+      { role: 'user', content: 'Maine kal kahan jana tha?' },
+    ]);
+    const calls = modelRequests.length;
+    expect(await publicHandler.handle({ senderId: stranger, text: 'Are you a bot?' }))
+      .toContain('automated conversational assistant');
+    expect(modelRequests).toHaveLength(calls);
+    expect(await publicHandler.handle({ senderId: '923009998888@s.whatsapp.net', text: 'hello' }))
+      .toBe('');
+    expect(modelRequests).toHaveLength(calls);
   });
 
   it('stages automatic Sabeen learning, requires owner confirmation, injects only approved memory, and forgets it', async () => {

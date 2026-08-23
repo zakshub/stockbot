@@ -32,6 +32,12 @@
 ### Multimodal/provider boundaries
 
 - Public audio/image/video never invokes a downloader or provider.
+- A configured WhatsApp denylist overrides public replies and drops a sender before receipt,
+  history, handler, media, model, and outbound-send work.
+- Public Furqan's second turn receives only that sender's first user/assistant turns, while a
+  different sender receives no cross-conversation history.
+- Public persona instructions prohibit canned re-introductions, unnecessary repetition, and
+  habitual follow-up questions without requiring false claims of human operation.
 - Voice transcript is conversational input and cannot execute a state-changing command.
 - JPEG/PNG data reaches the correct mode with no raw bytes stored in history.
 - Unsupported/oversized media returns a scoped response without a provider call.
